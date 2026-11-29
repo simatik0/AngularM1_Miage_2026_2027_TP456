@@ -8,6 +8,7 @@ export interface Playlist {
   name: string;
   trackIds: string[];
   createdAt: string;
+  visibility: 'public' | 'private';
 }
 
 /** Encapsulates HTTP operations for audio tracks and playlists. */
@@ -94,12 +95,16 @@ export class TrackService {
     return this.http.get<Playlist[]>('/api/playlists');
   }
 
-  createPlaylist(name: string) {
-    return this.http.post<Playlist>('/api/playlists', { name });
+  createPlaylist(name: string, visibility: 'public' | 'private' = 'private') {
+    return this.http.post<Playlist>('/api/playlists', { name, visibility });
   }
 
   updatePlaylistTrack(playlistId: string, trackId: string, action: 'add' | 'remove') {
     return this.http.put<Playlist>(`/api/playlists/${playlistId}/tracks`, { trackId, action });
+  }
+
+  updatePlaylistVisibility(playlistId: string, visibility: 'public' | 'private') {
+    return this.http.put<Playlist>(`/api/playlists/${playlistId}/visibility`, { visibility });
   }
 
   deletePlaylist(id: string) {

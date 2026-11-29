@@ -5,7 +5,8 @@
     "scripts": {
         "start": "node --env-file=.env src/server.js",
         "start:local": "node src/server.js",
-        "test": "node --test --test-concurrency=1"
+        "test": "node --test --test-concurrency=1",
+        "seed:demos": "node --env-file=.env scripts/seed-demo-users.js"
     },
     "dependencies": {
         "bcryptjs": "^3.0.2",

@@ -10,6 +10,11 @@ const schema = new mongoose.Schema(
     },
     name: { type: String, required: true, trim: true, minlength: 1, maxlength: 60 },
     trackIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Track" }],
+    visibility: {
+      type: String,
+      enum: ["private", "public"],
+      default: "private",
+    },
   },
   { timestamps: true },
 );
@@ -22,6 +27,7 @@ schema.methods.toPublic = function () {
     name: this.name,
     trackIds: this.trackIds.map(String),
     createdAt: this.createdAt,
+    visibility: this.visibility || "private",
   };
 };
 

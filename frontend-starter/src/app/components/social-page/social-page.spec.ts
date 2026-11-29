@@ -22,6 +22,7 @@ describe('SocialPageComponent', () => {
   };
 
   beforeEach(() => {
+    sessionStorage.clear();
     createObjectURL.mockReset().mockReturnValue('blob:follower-avatar');
     revokeObjectURL.mockReset();
     vi.stubGlobal('URL', class extends URL {
@@ -40,6 +41,13 @@ describe('SocialPageComponent', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SocialPageComponent);
     fixture.detectChanges();
+    http.expectOne('/api/activity?page=1&limit=10').flush({
+      items: [],
+      page: 1,
+      limit: 10,
+      total: 0,
+      pages: 1,
+    });
   });
 
   afterEach(() => {
@@ -48,68 +56,17 @@ describe('SocialPageComponent', () => {
     vi.unstubAllGlobals();
   });
 
-  it('sépare abonnés et abonnements et rend les profils cliquables avec leur photo', () => {
-    http.expectOne('/api/friends').flush([]);
-    http.expectOne('/api/followers').flush([follower]);
-    http.expectOne('/api/friends/requests').flush([]);
-    http.expectOne((request) => request.url === '/api/users/follower-1/avatar')
-      .flush(new Blob(['avatar'], { type: 'image/png' }));
-    fixture.detectChanges();
-
+  it('affiche le fil d’activité sans les anciennes listes d’abonnés', () => {
     const page = fixture.nativeElement as HTMLElement;
-    expect(page.textContent).toContain('Comptes que vous suivez');
-    expect(page.textContent).toContain('Vos abonnés');
-    expect(page.textContent).toContain('Sima');
-    expect(page.textContent).not.toContain('Mes amis');
-    expect(page.textContent).not.toContain('Bloquer');
-    const followerLink = page.querySelector<HTMLAnchorElement>(
-      '.social-section:nth-of-type(4) .social-person',
-    );
-    expect(followerLink?.getAttribute('href')).toBe('/profile/follower-1');
-    expect(followerLink?.querySelector('img')?.getAttribute('src')).toBe('blob:follower-avatar');
+    expect(page.textContent).not.toContain('Comptes que vous suivez');
+    expect(page.textContent).not.toContain('Vos abonnés');
   });
 
-  it('accepter une demande ajoute le demandeur aux abonnés, pas aux abonnements', () => {
-    http.expectOne('/api/friends').flush([]);
-    http.expectOne('/api/followers').flush([]);
-    http.expectOne('/api/friends/requests').flush([{
-      id: 'request-1',
-      requester: { id: follower.id, name: follower.name, hasProfileImage: false },
-      createdAt: follower.createdAt,
-    }]);
-    fixture.detectChanges();
-    const acceptButton = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-      '.social-user-row > button',
-    );
-    expect(acceptButton?.textContent?.trim()).toBe('Accepter');
-    acceptButton?.click();
-
-    http.expectOne({ method: 'PUT', url: '/api/friends/follower-1/accept' })
-      .flush({ status: 'accepted' });
-    http.expectOne('/api/followers').flush([follower]);
-    http.expectOne((request) => request.url === '/api/users/follower-1/avatar')
-      .flush(new Blob(['avatar'], { type: 'image/png' }));
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.followers()).toEqual([follower]);
-    expect(fixture.componentInstance.following()).toEqual([]);
-    expect(fixture.nativeElement.textContent).toContain('Sima vous suit maintenant.');
-  });
-
-  it('la recherche de communauté ne présente ni action Suivre ni Bloquer', () => {
-    http.expectOne('/api/friends').flush([]);
-    http.expectOne('/api/followers').flush([]);
-    http.expectOne('/api/friends/requests').flush([]);
-    fixture.componentInstance.userQuery.set('Sima');
-    fixture.componentInstance.searchUsers();
-    http.expectOne((request) =>
-      request.url === '/api/users/search' && request.params.get('q') === 'Sima',
-    ).flush([follower]);
-    http.expectOne((request) => request.url === '/api/users/follower-1/avatar')
-      .flush(new Blob(['avatar'], { type: 'image/png' }));
-    fixture.detectChanges();
-
-    expect(fixture.nativeElement.textContent).not.toContain('Suivre');
-    expect(fixture.nativeElement.textContent).not.toContain('Bloquer');
+  it('affiche une barre de recherche pour filtrer les activités', () => {
+    const page = fixture.nativeElement as HTMLElement;
+    const search = page.querySelector<HTMLInputElement>('input[type="search"]');
+    expect(search?.getAttribute('placeholder')).toContain('Filtrer les activités');
+    expect(page.querySelector('.user-search-toggle')).toBeNull();
+    expect(page.textContent).not.toContain('♙');
   });
 });

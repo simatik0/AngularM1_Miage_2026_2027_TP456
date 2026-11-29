@@ -1,7 +1,8 @@
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { Component, computed, DestroyRef, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { finalize, Observable, Subscription } from 'rxjs';
 import { Track, TrackAnalysis, TrackMetadata, Visibility } from '../../shared/models/track.model';
@@ -13,6 +14,7 @@ import { SnackBarComponent } from '../snack-bar/snack-bar';
 import { VisibilityToggleComponent } from '../visibility-toggle/visibility-toggle';
 import { TrackCoverComponent } from '../track-cover/track-cover';
 import { COVER_TYPES, CoverService, validateCover } from '../../shared/services/cover.service';
+import { AuthService } from '../../shared/services/auth.service';
 
 type TrackMetadataControls = {
   bpm: FormControl<number | null>;
@@ -24,12 +26,14 @@ type TrackMetadataControls = {
 };
 
 @Component({
-  imports: [DatePipe, ReactiveFormsModule, SnackBarComponent, VisibilityToggleComponent, TrackCoverComponent],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, SnackBarComponent, VisibilityToggleComponent, TrackCoverComponent],
   templateUrl: './tracks-page.html',
   styleUrl: './tracks-page.css',
 })
 export class TracksPageComponent {
   private readonly service = inject(TrackService);
+  private readonly auth = inject(AuthService);
+  private readonly http = inject(HttpClient);
   private readonly favoriteService = inject(FavoriteService);
   private readonly playback = inject(AudioPlaybackService);
   private readonly audioAnalysis = inject(AudioAnalysisService);
@@ -85,11 +89,13 @@ export class TracksPageComponent {
   readonly playlistError = signal('');
   readonly playlistDialogOpen = signal(false);
   readonly playlistDraftName = signal('');
+  readonly playlistDraftVisibility = signal<'public' | 'private'>('private');
   readonly pendingPlaylistTrack = signal<Track | null>(null);
   readonly createdPlaylistForTrack = signal<Playlist | null>(null);
   readonly trackMenu = signal<Track | null>(null);
   readonly trackMenuX = signal(0);
   readonly trackMenuY = signal(0);
+  readonly authorAvatarUrls = signal<ReadonlyMap<string, string>>(new Map());
   readonly queue = this.playback.queue;
   readonly metadataEditTrackId = signal<string | null>(null);
   readonly metadataError = signal('');
@@ -142,7 +148,7 @@ export class TracksPageComponent {
   );
   readonly form = new FormGroup({
     title: new FormControl('', { nonNullable: true }),
-    visibility: new FormControl<'public' | 'friends' | 'private'>('private', { nonNullable: true }),
+    visibility: new FormControl<'public' | 'friends' | 'private'>('public', { nonNullable: true }),
   });
   readonly title = this.form.controls.title;
   readonly file = signal<File | null>(null);
@@ -157,9 +163,12 @@ export class TracksPageComponent {
   private coverTarget: Track | null = null;
 
   constructor() {
+    const profileVisibility = this.auth.currentUser()?.profileVisibility;
+    this.form.controls.visibility.setValue(profileVisibility === 'private' ? 'private' : 'public');
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.releaseCoverPreview();
+      for (const url of this.authorAvatarUrls().values()) URL.revokeObjectURL(url);
     });
     this.load();
     this.loadPlaylists();
@@ -262,6 +271,7 @@ export class TracksPageComponent {
         this.tracks.set(response.items);
         this.page.set(response.page);
         this.pages.set(response.pages);
+        this.loadAuthorAvatars(response.items);
       },
       error: (error) => {
         this.listError.set(this.errorMessage(error, 'Impossible de charger les pistes. Réessayez.'));
@@ -272,6 +282,34 @@ export class TracksPageComponent {
   go(page: number): void {
     if (this.loading() || page < 1 || page > this.pages() || page === this.page()) return;
     this.load(page);
+  }
+
+  authorAvatarUrl(track: Track): string | null {
+    if (!track.author?.hasProfileImage) return null;
+    return this.authorAvatarUrls().get(track.author.id) ?? null;
+  }
+
+  private loadAuthorAvatars(tracks: Track[]): void {
+    for (const track of tracks) {
+      const author = track.author;
+      if (!author?.hasProfileImage || this.authorAvatarUrls().has(author.id)) continue;
+      this.http.get(`/api/users/${author.id}/avatar`, {
+        responseType: 'blob',
+      }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (image) => {
+          if (this.destroyed) return;
+          const url = URL.createObjectURL(image);
+          this.authorAvatarUrls.update((urls) => {
+            const next = new Map(urls);
+            next.set(author.id, url);
+            return next;
+          });
+        },
+        error: () => {
+          // Une absence d’avatar reste représentée par l’initiale de l’auteur.
+        },
+      });
+    }
   }
 
   async upload(): Promise<void> {
@@ -502,6 +540,7 @@ export class TracksPageComponent {
     this.pendingPlaylistTrack.set(track);
     this.createdPlaylistForTrack.set(null);
     this.playlistDraftName.set('');
+    this.playlistDraftVisibility.set('private');
     this.playlistError.set('');
     this.playlistDialogOpen.set(true);
     this.closeTrackMenu();
@@ -516,6 +555,12 @@ export class TracksPageComponent {
 
   setPlaylistDraftName(event: Event): void {
     this.playlistDraftName.set((event.target as HTMLInputElement).value);
+  }
+
+  setPlaylistDraftVisibility(event: Event): void {
+    this.playlistDraftVisibility.set(
+      (event.target as HTMLSelectElement).value as 'public' | 'private',
+    );
   }
 
   addTrackToPlaylist(playlistId: string, track: Track): void {
@@ -548,7 +593,7 @@ export class TracksPageComponent {
       return;
     }
     this.playlistError.set('');
-    this.service.createPlaylist(name).pipe(
+    this.service.createPlaylist(name, this.playlistDraftVisibility()).pipe(
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (playlist) => {

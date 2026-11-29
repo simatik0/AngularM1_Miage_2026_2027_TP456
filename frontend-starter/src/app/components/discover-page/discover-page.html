@@ -6,21 +6,61 @@
   </header>
 
   <div class="discover-tools card" role="search">
+    <div class="search-mode-chips" role="group" aria-label="Que rechercher">
+      <button type="button" class="chip" [class.is-active]="searchMode() === 'content'"
+        [attr.aria-pressed]="searchMode() === 'content'" (click)="setSearchMode('content')">Sons</button>
+      <button type="button" class="chip" [class.is-active]="searchMode() === 'people'"
+        [attr.aria-pressed]="searchMode() === 'people'" (click)="setSearchMode('people')">Personnes</button>
+    </div>
     <label class="search-field">
       <span class="visually-hidden">Rechercher par titre ou artiste</span>
       <span class="search-field__icon" aria-hidden="true">⌕</span>
       <input type="search" placeholder="Rechercher un titre ou un artiste" maxlength="80"
         [value]="query()" (input)="setQuery($any($event.target).value)" />
     </label>
-    <div class="filter-chips" role="group" aria-label="Type de contenu">
-      @for (filter of filters; track filter.value) {
-        <button type="button" class="chip" [class.is-active]="type() === filter.value"
-          [attr.aria-pressed]="type() === filter.value" (click)="setType(filter.value)">{{ filter.label }}</button>
-      }
-    </div>
+    @if (searchMode() === 'content') {
+      <div class="filter-chips" role="group" aria-label="Type de contenu">
+        @for (filter of filters; track filter.value) {
+          <button type="button" class="chip" [class.is-active]="type() === filter.value"
+            [attr.aria-pressed]="type() === filter.value" (click)="setType(filter.value)">{{ filter.label }}</button>
+        }
+      </div>
+    }
   </div>
 
   @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
+
+  @if (searchMode() === 'people') {
+    <section class="discover-people card" aria-labelledby="people-title">
+      <header class="section-heading">
+        <h2 id="people-title">Personnes</h2>
+        <small>{{ people().length }} résultat{{ people().length === 1 ? '' : 's' }}</small>
+      </header>
+      @if (peopleLoading()) {
+        <p class="people-empty" role="status">Recherche des personnes…</p>
+      } @else {
+        <div class="discover-people-list">
+          @for (user of people(); track user.id) {
+            <article class="discover-person-row">
+              <a [routerLink]="['/profile', user.id]">
+                <span class="discover-person-avatar">
+                  @if (peopleAvatars()[user.id]; as avatar) {
+                    <img [src]="avatar" alt="" />
+                  } @else {
+                    <span aria-hidden="true">{{ user.name.charAt(0).toUpperCase() }}</span>
+                  }
+                </span>
+                <strong>{{ user.name }}</strong>
+              </a>
+              <small>{{ user.profileVisibility === 'public' ? 'Profil public' : 'Profil privé' }}</small>
+            </article>
+          } @empty {
+            <p class="people-empty">{{ query().trim() ? 'Aucune personne trouvée.' : 'Recherchez une personne.' }}</p>
+          }
+        </div>
+      }
+    </section>
+  } @else {
 
   @if (loading()) {
     <div class="skeleton-grid" role="status" aria-label="Chargement des musiques publiques">
@@ -73,6 +113,7 @@
         }
       </ul>
     </section>
+  }
   }
 </section>
 

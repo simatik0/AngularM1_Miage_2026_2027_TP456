@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpEventType, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Router } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authInterceptor } from '../../shared/interceptors/auth.interceptor';
 import { Track } from '../../shared/models/track.model';
@@ -40,6 +40,7 @@ describe('Bibliothèque (API simulée)', () => {
       providers: [
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
+        provideRouter([]),
         {
           provide: AudioAnalysisService,
           useValue: {
@@ -50,7 +51,6 @@ describe('Bibliothèque (API simulée)', () => {
             }),
           },
         },
-        { provide: Router, useValue: { navigateByUrl: vi.fn().mockResolvedValue(true) } },
       ],
     });
     TestBed.inject(AuthService).token.set('synthetic-test-token');
@@ -95,6 +95,24 @@ describe('Bibliothèque (API simulée)', () => {
 
     expect(toggle.textContent).toContain('Publique');
     expect(toggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('identifie « Moi » comme auteur des propres pistes et lie celles des autres auteurs', () => {
+    list(1, 1, [
+      { ...track, isOwnedByViewer: true },
+      {
+        ...track,
+        id: 'track-2',
+        title: 'Autre piste',
+        isOwnedByViewer: false,
+        author: { id: 'user-2', name: 'Lina', hasProfileImage: false },
+      },
+    ]);
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('Moi');
+    const authorLink = element.querySelector('a.track-author') as HTMLAnchorElement;
+    expect(authorLink.textContent).toContain('Lina');
+    expect(authorLink.getAttribute('href')).toBe('/profile/user-2');
   });
 
   it('garde le statut et affiche une erreur si la publication échoue', () => {
@@ -188,12 +206,12 @@ describe('Bibliothèque (API simulée)', () => {
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     const create = http.expectOne('/api/playlists');
     expect(create.request.method).toBe('POST');
-    expect(create.request.body).toEqual({ name: 'Répétition' });
-    create.flush({ id: 'playlist-1', name: 'Répétition', trackIds: [], createdAt: track.createdAt });
+    expect(create.request.body).toEqual({ name: 'Répétition', visibility: 'private' });
+    create.flush({ id: 'playlist-1', name: 'Répétition', trackIds: [], createdAt: track.createdAt, visibility: 'private' });
     const add = http.expectOne('/api/playlists/playlist-1/tracks');
     expect(add.request.body).toEqual({ trackId: track.id, action: 'add' });
     add.flush({
-      id: 'playlist-1', name: 'Répétition', trackIds: [track.id], createdAt: track.createdAt,
+      id: 'playlist-1', name: 'Répétition', trackIds: [track.id], createdAt: track.createdAt, visibility: 'private',
     });
     fixture.detectChanges();
     expect(component.playlists()[0].trackIds).toEqual([track.id]);

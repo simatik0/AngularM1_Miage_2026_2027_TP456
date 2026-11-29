@@ -1,4 +1,14 @@
 <section class="instagram-profile">
+  @if (!isOwnProfile()) {
+    <div class="profile-navigation">
+      <a class="profile-back-button" [routerLink]="['/discover']" aria-label="Retour à Découvrir">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M14.5 8.5 10 12l4.5 3.5M10 12h7"></path>
+        </svg>
+      </a>
+    </div>
+  }
   @if (viewedUser(); as user) {
     <header class="profile-header">
       <div class="profile-avatar-wrap">
@@ -47,8 +57,8 @@
         @if (isOwnProfile() || user.profileVisibility === 'public' || user.followStatus === 'accepted') {
           <div class="profile-stats" aria-label="Statistiques du profil">
             <div><strong>{{ tracks().length }}</strong><span>morceaux</span></div>
-            <div><strong>{{ user.followersCount || 0 }}</strong><span>abonnés</span></div>
-            <div><strong>{{ user.followingCount || 0 }}</strong><span>abonnements</span></div>
+            <button type="button" (click)="openSocialModal('followers')"><strong>{{ user.followersCount || 0 }}</strong><span>abonnés</span></button>
+            <button type="button" (click)="openSocialModal('following')"><strong>{{ user.followingCount || 0 }}</strong><span>abonnements</span></button>
           </div>
         }
         @if (user.bio) { <p class="profile-bio">{{ user.bio }}</p> }
@@ -176,6 +186,67 @@
   @if (imageError()) { <p class="error" role="alert">{{ imageError() }}</p> }
   @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 </section>
+
+@if (socialModalOpen(); as modalType) {
+  <div class="profile-modal-backdrop" role="presentation" (click)="closeSocialModal()">
+    <section class="social-list-modal" role="dialog" aria-modal="true"
+      [attr.aria-label]="modalType === 'followers' ? 'Abonnés' : 'Abonnements'"
+      (click)="$event.stopPropagation()">
+      <button class="profile-modal-close" type="button" aria-label="Fermer" (click)="closeSocialModal()">×</button>
+      <p class="eyebrow">{{ viewedUser()?.name }}</p>
+      <h2>{{ modalType === 'followers' ? 'Abonnés' : 'Abonnements' }}<span class="heading-period">.</span></h2>
+      @if (socialModalLoading()) {
+        <p class="social-list-empty">Chargement…</p>
+      } @else {
+        <div class="social-list-scroll">
+          @for (user of socialModalUsers(); track user.id) {
+            <article class="social-list-row">
+              <a class="social-list-person" [routerLink]="['/profile', user.id]" (click)="closeSocialModal()">
+                <span class="social-list-avatar">
+                  @if (socialModalAvatars()[user.id]; as avatar) {
+                    <img [src]="avatar" alt="" />
+                  } @else {
+                    <span aria-hidden="true">{{ user.name.charAt(0).toUpperCase() }}</span>
+                  }
+                </span>
+                <strong>{{ user.name }}</strong>
+              </a>
+              @if (user.followStatus !== 'self') {
+                @if (user.followStatus === 'accepted') {
+                  <button type="button" class="social-list-follow is-following"
+                    (click)="requestUnfollow(user)"
+                    [disabled]="relationPending() === user.id">Suivi</button>
+                } @else if (user.followStatus === 'pending') {
+                  <button type="button" class="social-list-follow" disabled>Demandée</button>
+                } @else {
+                  <button type="button" class="social-list-follow"
+                    (click)="followFromModal(user)"
+                    [disabled]="relationPending() === user.id">Suivre</button>
+                }
+              }
+            </article>
+          } @empty {
+            <p class="social-list-empty">{{ modalType === 'followers' ? 'Aucun abonné.' : 'Aucun abonnement.' }}</p>
+          }
+        </div>
+      }
+    </section>
+  </div>
+}
+
+@if (unfollowConfirmation(); as user) {
+  <div class="profile-modal-backdrop unfollow-backdrop" role="presentation" (click)="cancelUnfollowConfirmation()">
+    <section class="unfollow-confirmation" role="alertdialog" aria-modal="true"
+      aria-labelledby="unfollow-title" (click)="$event.stopPropagation()">
+      <h2 id="unfollow-title">Se désabonner</h2>
+      <p>Êtes-vous sûr de vouloir vous désabonner de <strong>{{ user.name }}</strong> ?</p>
+      <div class="unfollow-confirmation__actions">
+        <button type="button" class="button--ghost" (click)="cancelUnfollowConfirmation()">Annuler</button>
+        <button type="button" (click)="confirmUnfollow()" [disabled]="relationPending() !== null">Se désabonner</button>
+      </div>
+    </section>
+  </div>
+}
 
 @if (avatarPreviewOpen()) {
   <div class="profile-modal-backdrop" role="presentation" (click)="closeAvatarPreview()">

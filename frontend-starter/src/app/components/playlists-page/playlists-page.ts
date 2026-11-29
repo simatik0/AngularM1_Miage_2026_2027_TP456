@@ -92,6 +92,27 @@ export class PlaylistsPageComponent {
       });
   }
 
+  changeVisibility(playlist: Playlist, visibility: 'public' | 'private'): void {
+    this.actionError.set('');
+    this.success.set('');
+    this.service.updatePlaylistVisibility(playlist.id, visibility)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => {
+          this.playlists.update((items) => items.map((item) => item.id === updated.id ? updated : item));
+          this.success.set(
+            visibility === 'public'
+              ? `« ${playlist.name} » est maintenant publique.`
+              : `« ${playlist.name} » est maintenant privée.`,
+          );
+        },
+        error: (error: unknown) => {
+          console.error('[PlaylistsPage] Erreur de visibilité', error);
+          this.actionError.set(this.message(error, 'Impossible de modifier la visibilité de cette playlist.'));
+        },
+      });
+  }
+
   deletePlaylist(playlist: Playlist): void {
     if (!window.confirm(`Supprimer la playlist « ${playlist.name} » ?`)) return;
     this.actionError.set('');

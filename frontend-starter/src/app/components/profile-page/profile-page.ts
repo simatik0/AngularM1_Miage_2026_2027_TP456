@@ -1,5 +1,5 @@
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { finalize, Observable, Subscription } from 'rxjs';
@@ -33,7 +33,7 @@ function trimmedMinLength(minimumLength: number): ValidatorFn {
 }
 
 @Component({
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './profile-page.html',
   styleUrl: './profile-page.css',
 })
@@ -68,6 +68,12 @@ export class ProfilePageComponent {
   readonly saving = signal(false);
   readonly imageSaving = signal(false);
   readonly imageError = signal('');
+  readonly socialModalOpen = signal<'followers' | 'following' | null>(null);
+  readonly socialModalUsers = signal<User[]>([]);
+  readonly socialModalLoading = signal(false);
+  readonly socialModalAvatars = signal<Record<string, string>>({});
+  readonly unfollowConfirmation = signal<User | null>(null);
+  readonly relationPending = signal<string | null>(null);
   private readonly imageInput = viewChild<ElementRef<HTMLInputElement>>('imageInput');
   readonly form = new FormGroup({
     name: new FormControl('', {
@@ -268,6 +274,98 @@ export class ProfilePageComponent {
       },
       error: () => this.error.set('Impossible de se désabonner de ce profil.'),
     });
+  }
+
+  openSocialModal(type: 'followers' | 'following'): void {
+    const profile = this.viewedUser();
+    if (!profile) return;
+    this.socialModalOpen.set(type);
+    this.socialModalLoading.set(true);
+    const request = type === 'followers'
+      ? this.social.profileFollowers(profile.id)
+      : this.social.profileFollowing(profile.id);
+    request.subscribe({
+      next: (users) => {
+        this.socialModalUsers.set(users);
+        this.socialModalLoading.set(false);
+        this.loadSocialModalAvatars(users);
+      },
+      error: () => {
+        this.socialModalUsers.set([]);
+        this.socialModalLoading.set(false);
+        this.error.set('Impossible de charger cette liste.');
+      },
+    });
+  }
+
+  closeSocialModal(): void {
+    this.socialModalOpen.set(null);
+    this.unfollowConfirmation.set(null);
+  }
+
+  requestUnfollow(user: User): void {
+    this.unfollowConfirmation.set(user);
+  }
+
+  confirmUnfollow(): void {
+    const user = this.unfollowConfirmation();
+    if (!user || this.relationPending()) return;
+    this.relationPending.set(user.id);
+    this.social.unfollow(user.id).subscribe({
+      next: () => {
+        this.socialModalUsers.update((users) => users.map((item) =>
+          item.id === user.id ? { ...item, followStatus: 'none' } : item,
+        ));
+        this.unfollowConfirmation.set(null);
+        this.relationPending.set(null);
+        const profileId = this.viewedUser()?.id;
+        if (profileId) this.loadPublicProfile(profileId);
+      },
+      error: () => {
+        this.relationPending.set(null);
+        this.error.set('Impossible de se désabonner de cet utilisateur.');
+      },
+    });
+  }
+
+  cancelUnfollowConfirmation(): void {
+    this.unfollowConfirmation.set(null);
+  }
+
+  followFromModal(user: User): void {
+    if (this.relationPending()) return;
+    this.relationPending.set(user.id);
+    this.social.sendRequest(user.id).subscribe({
+      next: (result) => {
+        this.socialModalUsers.update((users) => users.map((item) =>
+          item.id === user.id
+            ? { ...item, followStatus: result.status === 'accepted' ? 'accepted' : 'pending' }
+            : item,
+        ));
+        this.relationPending.set(null);
+      },
+      error: () => {
+        this.relationPending.set(null);
+        this.error.set('Impossible de suivre cet utilisateur.');
+      },
+    });
+  }
+
+  private loadSocialModalAvatars(users: User[]): void {
+    for (const user of users) {
+      if (!user.hasProfileImage || this.socialModalAvatars()[user.id]) continue;
+      this.social.publicAvatar(user.id).subscribe({
+        next: (image) => {
+          const previous = this.socialModalAvatars()[user.id];
+          if (previous) URL.revokeObjectURL(previous);
+          this.socialModalAvatars.update((avatars) => ({
+            ...avatars,
+            [user.id]: URL.createObjectURL(image),
+          }));
+        },
+        error: () => undefined,
+      });
+    }
   }
 
   cancelFollowRequest(user: ProfileView): void {

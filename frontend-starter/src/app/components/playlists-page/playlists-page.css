@@ -12,6 +12,8 @@
 .playlist-card__heading h2 { margin: 0; font-size: 1rem; }
 .playlist-card__heading p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.68rem; }
 .playlist-card__actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.playlist-visibility { display: grid; gap: 0.15rem; color: var(--muted); font-size: 0.58rem; }
+.playlist-visibility select { min-height: 2.3rem; padding: 0.35rem 0.55rem; font-size: 0.68rem; }
 .playlist-card__actions button:first-child { color: var(--accent-soft); border-color: rgb(166 71 34 / 30%); }
 .playlist-card__actions .delete-button { color: var(--muted); background: transparent; }
 .playlist-card ul { display: grid; margin: 0.4rem 0 0; padding: 0; list-style: none; }
