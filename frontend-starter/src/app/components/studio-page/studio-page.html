@@ -1,0 +1,66 @@
+<section class="studio-list" aria-labelledby="studio-title">
+  <header class="hero studio-hero">
+    <p class="eyebrow">STUDIO MULTIPISTE</p>
+    <h1 id="studio-title">Mes projets studio<span class="heading-period">.</span></h1>
+    <p>Superposez jusqu’à quatre pistes, découpez, réglez le son, ajoutez des effets et exportez votre mix. Vos projets sont privés et vos sons d’origine ne sont jamais modifiés.</p>
+  </header>
+
+  <form class="card new-project" (submit)="$event.preventDefault(); create()">
+    <label>
+      Nom du nouveau projet
+      <input type="text" [formControl]="newName" maxlength="80" placeholder="Ex. : Session du dimanche" />
+    </label>
+    <button type="submit" class="button--primary" [disabled]="newName.invalid || creating()">
+      {{ creating() ? 'Création…' : '+ Nouveau projet' }}
+    </button>
+  </form>
+
+  @if (actionError()) {
+    <p class="error" role="alert">{{ actionError() }}</p>
+  }
+
+  @if (loading()) {
+    <p role="status">Chargement de vos projets…</p>
+  } @else if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  } @else if (projects().length) {
+    <ul class="project-grid">
+      @for (project of projects(); track project.id) {
+        <li class="project-card">
+          <span class="project-card__disc" aria-hidden="true"></span>
+          @if (renamingId() === project.id) {
+            <form class="rename-form" (submit)="$event.preventDefault(); confirmRename(project)">
+              <label class="visually-hidden" [for]="'rename-' + project.id">Nouveau nom</label>
+              <input [id]="'rename-' + project.id" type="text" [formControl]="renameControl" maxlength="80" />
+              <div class="project-card__actions">
+                <button type="submit" class="button--primary" [disabled]="renameControl.invalid">Valider</button>
+                <button type="button" class="button--ghost" (click)="cancelRename()">Annuler</button>
+              </div>
+            </form>
+          } @else {
+            <div class="project-card__body">
+              <h2>{{ project.name }}</h2>
+              <small>
+                {{ project.trackCount }} piste{{ project.trackCount > 1 ? 's' : '' }} ·
+                modifié le <time [attr.datetime]="project.updatedAt">{{ project.updatedAt | date:'dd MMM yyyy, HH:mm' }}</time>
+              </small>
+            </div>
+            <div class="project-card__actions">
+              <a class="button button--primary" [routerLink]="['/studio', project.id]">Ouvrir</a>
+              <button type="button" class="button--ghost" (click)="startRename(project)"
+                [attr.aria-label]="'Renommer ' + project.name">Renommer</button>
+              <button type="button" class="button--logout" (click)="remove(project)"
+                [attr.aria-label]="'Supprimer ' + project.name">Supprimer</button>
+            </div>
+          }
+        </li>
+      }
+    </ul>
+  } @else {
+    <div class="card empty-state">
+      <span aria-hidden="true">🎚</span>
+      <h2>Aucun projet pour le moment</h2>
+      <p>Donnez un nom à votre premier projet pour ouvrir le studio.</p>
+    </div>
+  }
+</section>

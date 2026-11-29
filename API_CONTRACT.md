@@ -29,6 +29,39 @@ Le contrat HTTP ne dépend pas du choix de persistance : le backend fourni utili
 | GET | `/favorites/ids` | JWT | `200 string[]` identifiants des musiques favorites |
 | POST | `/favorites/:trackId` | JWT | `201 Favorite` ajoute la musique aux favoris |
 | DELETE | `/favorites/:trackId` | JWT | `204` retire la musique des favoris |
+| GET | `/studio/projects` | JWT | `200 StudioProjectSummary[]` projets de l'utilisateur, du plus récent au plus ancien |
+| POST | `/studio/projects` | JWT, `{name}` (1–80 caractères) | `201 StudioProject` vide, privé, appartenant à l'utilisateur |
+| GET | `/studio/projects/:id` | JWT | `200 StudioProject` ; `404` si absent ou appartenant à un autre utilisateur |
+| PUT | `/studio/projects/:id` | JWT, un ou plusieurs champs parmi `{name, bpm, tracks}` | `200 StudioProject` ; `tracks` remplace la liste complète des pistes (4 maximum) |
+| DELETE | `/studio/projects/:id` | JWT | `204` ; supprime aussi les imports MP3 que plus aucun projet n'utilise |
+| POST | `/studio/uploads` | JWT, multipart `audio` (MP3 uniquement, 25 Mo max) | `201 StudioUpload` ; fichier privé stocké dans GridFS, absent de la bibliothèque |
+| GET | `/studio/uploads/:id/audio` | JWT, import appartenant à l'utilisateur | flux `audio/mpeg` ; `404` sinon |
+
+### Studio multipiste
+
+Les projets sont privés : chaque route filtre sur l'utilisateur du JWT et répond `404` pour un projet ou un import d'un autre utilisateur. Les fichiers audio d'origine ne sont jamais modifiés : un projet ne stocke que des réglages, et l'écoute comme l'export du mix (WAV) sont calculés dans le navigateur.
+
+`StudioProjectSummary` : `{id, name, bpm, trackCount, createdAt, updatedAt}`. `StudioProject` : `{id, name, bpm, tracks, createdAt, updatedAt}`. `StudioUpload` : `{id, name, originalName, mimeType, size, createdAt}`.
+
+Chaque élément de `tracks` (durées en millisecondes) :
+
+| Champ | Type | Règle |
+|---|---|---|
+| `clipId` | string | 1–64 caractères, unique dans le projet |
+| `source` | `library` \| `upload` | origine du son |
+| `libraryTrackId` | string \| null | obligatoire si `library` : piste possédée par l'utilisateur ou dans ses favoris |
+| `uploadId` | string \| null | obligatoire si `upload` : import MP3 de l'utilisateur |
+| `name` | string | 1–80 caractères |
+| `offsetMs` | number | position sur la timeline, 0–3 600 000 |
+| `startTrimMs`, `endTrimMs` | number, number \| null | portion conservée du fichier ; `endTrimMs` > `startTrimMs`, `null` = fin du fichier |
+| `volume` | number | 0–2 (1 = volume d'origine) |
+| `muted` | boolean | sourdine |
+| `effects.bass`, `effects.treble` | number | −12 à +12 dB |
+| `effects.echo` | `{enabled, delay, feedback}` | délai 0,01–2 s, répétitions 0–0,9 |
+| `effects.reverb` | `{enabled, mix}` | dosage 0–1 |
+| `effects.fadeIn`, `effects.fadeOut` | number | 0–30 000 |
+
+Erreurs du studio : `400` nom, piste ou réglage invalide, plus de 4 pistes, fichier absent ou non MP3, fichier trop volumineux ; `401` JWT absent ou invalide ; `404` projet, piste de bibliothèque ou import inconnu ou non autorisé.
 
 `Page<Track>` contient `items`, `page`, `limit`, `total` et `pages`. Un objet `Track` inclut `bpm` (20–300 ou `null`), `key`, `waveform` (128 amplitudes entre 0 et 1), `tuning`, `genre` et `level`. Le navigateur analyse localement l’audio décodé avant son upload ; les octets audio ne sont pas envoyés à un service tiers pour cette analyse. BPM et tonalité peuvent être corrigés manuellement. La forme d’onde n’est affichée que si l’utilisateur ouvre sa visualisation depuis le lecteur. Les pistes plus anciennes sans analyse conservent une forme d’onde vide. Formats audio acceptés : MP3, WAV, OGG et M4A, 25 Mo maximum. Les filtres de format, date, BPM, tonalité, accordage, genre, niveau, favoris et tri s'appliquent aux pistes de la page courante.
 
