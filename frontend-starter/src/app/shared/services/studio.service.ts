@@ -6,6 +6,7 @@ import {
   StudioProjectSummary,
   StudioUpload,
 } from '../models/studio.model';
+import { Visibility } from '../models/track.model';
 
 /** Opérations HTTP du studio : projets privés et imports MP3 de l'utilisateur. */
 @Injectable({ providedIn: 'root' })
@@ -31,6 +32,11 @@ export class StudioService {
   /** Enregistre le nom et l'état complet des pistes (positions, découpes, effets). */
   saveProject(id: string, name: string, tracks: StudioClip[]) {
     return this.http.put<StudioProject>(`/api/studio/projects/${id}`, { name, tracks });
+  }
+
+  /** Rend un projet privé ou public (visible dans Découvrir). */
+  setVisibility(id: string, visibility: Visibility) {
+    return this.http.put<StudioProject>(`/api/studio/projects/${id}`, { visibility });
   }
 
   deleteProject(id: string) {

@@ -74,7 +74,7 @@ describe('FavoritesPageComponent', () => {
     expect(element.textContent).toContain('120 BPM');
     expect(element.textContent).toContain('Synthwave');
     expect(element.querySelectorAll('.track-row').length).toBe(2);
-    expect(element.querySelectorAll('.album-art').length).toBe(2);
+    expect(element.querySelectorAll('app-track-cover.track-cover').length).toBe(2);
   });
 
   it('affiche un message explicatif clair lorsqu’aucun favori n’a été ajouté', () => {

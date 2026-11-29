@@ -79,6 +79,33 @@ describe('Bibliothèque (API simulée)', () => {
     fixture.detectChanges();
   }
 
+  it('affiche le statut privé par défaut et publie un morceau', () => {
+    list();
+    const element = fixture.nativeElement as HTMLElement;
+    const toggle = element.querySelector('app-visibility-toggle button') as HTMLButtonElement;
+    expect(toggle.textContent).toContain('Privée');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+
+    toggle.click();
+    const request = http.expectOne('/api/tracks/track-1');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ visibility: 'public' });
+    request.flush({ ...track, visibility: 'public', publishedAt: '2026-11-29T12:00:00Z' });
+    fixture.detectChanges();
+
+    expect(toggle.textContent).toContain('Publique');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('garde le statut et affiche une erreur si la publication échoue', () => {
+    list();
+    component.changeVisibility(track, 'public');
+    http.expectOne('/api/tracks/track-1').flush({ message: 'Erreur' }, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(component.tracks()[0].visibility).toBeUndefined();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Impossible de modifier la visibilité');
+  });
+
   function choose(file = new File(['audio'], 'blues.mp3', { type: 'audio/mpeg' })): void {
     const input = fixture.nativeElement.querySelector('#audio-file') as HTMLInputElement;
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
@@ -438,6 +465,79 @@ describe('Bibliothèque (API simulée)', () => {
     expect(component.uploading()).toBe(false);
     expect(component.title.enabled).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('a bien été ajouté');
+  });
+
+  function chooseCover(file: File): void {
+    const input = fixture.nativeElement.querySelector('#cover-file') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  }
+
+  it('ajoute une pochette facultative à l’import avec un aperçu', async () => {
+    list();
+    choose();
+    chooseCover(new File(['png'], 'pochette.png', { type: 'image/png' }));
+    const preview = fixture.nativeElement.querySelector('.cover-picker__preview img') as HTMLImageElement;
+    expect(preview.getAttribute('src')).toBe('blob:audio-1');
+
+    await component.upload();
+    const request = http.expectOne('/api/tracks');
+    const body = request.request.body as FormData;
+    expect((body.get('cover') as File).name).toBe('pochette.png');
+    request.flush({ ...track, hasCover: true });
+    list();
+
+    expect(component.coverFile()).toBeNull();
+    expect(fixture.nativeElement.querySelector('.cover-picker__preview img')).toBeNull();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:audio-1');
+  });
+
+  it('refuse une pochette au mauvais format ou trop lourde avant l’envoi', () => {
+    list();
+    choose();
+    chooseCover(new File(['gif'], 'anim.gif', { type: 'image/gif' }));
+    expect(fixture.nativeElement.textContent).toContain('JPEG, PNG ou WebP');
+    expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
+
+    const heavy = new File(['png'], 'lourde.png', { type: 'image/png' });
+    Object.defineProperty(heavy, 'size', { value: 2 * 1024 * 1024 + 1 });
+    chooseCover(heavy);
+    expect(component.coverError()).toContain('2 Mo');
+
+    component.clearCover();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(false);
+    http.expectNone((request) => request.method === 'POST');
+  });
+
+  it('ajoute, affiche puis retire la pochette d’un morceau existant depuis le menu', () => {
+    list();
+    component.pickNewCover(track);
+    const input = fixture.nativeElement.querySelector('input[type="file"][aria-hidden="true"]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { value: [new File(['jpg'], 'photo.jpg', { type: 'image/jpeg' })], configurable: true });
+    input.dispatchEvent(new Event('change'));
+
+    const put = http.expectOne('/api/tracks/track-1/cover');
+    expect(put.request.method).toBe('PUT');
+    expect((put.request.body as FormData).get('cover')).toBeInstanceOf(File);
+    put.flush({ ...track, hasCover: true });
+    fixture.detectChanges();
+    expect(component.tracks()[0].hasCover).toBe(true);
+
+    // La pochette est téléchargée avec le JWT puis affichée.
+    http.expectOne('/api/tracks/track-1/cover').flush(new Blob(['jpg'], { type: 'image/jpeg' }));
+    fixture.detectChanges();
+    const image = fixture.nativeElement.querySelector('.track-cover img') as HTMLImageElement;
+    expect(image.getAttribute('src')).toBe('blob:audio-1');
+    expect(image.alt).toBe('Pochette de Blues');
+
+    component.removeCover(component.tracks()[0]);
+    const remove = http.expectOne('/api/tracks/track-1/cover');
+    expect(remove.request.method).toBe('DELETE');
+    remove.flush({ ...track, hasCover: false });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.track-cover img')).toBeNull();
   });
 
   it('conserve le fichier après un 400 serveur et utilise son nom quand le titre est vide', async () => {

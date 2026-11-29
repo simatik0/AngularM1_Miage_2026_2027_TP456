@@ -17,6 +17,11 @@ export const routes: Routes = [
   { path: 'playlists', component: PlaylistsPageComponent, canActivate: [authGuard] },
   { path: 'favorites', component: FavoritesPageComponent, canActivate: [authGuard] },
   {
+    path: 'discover',
+    canActivate: [authGuard],
+    loadComponent: () => import('./components/discover-page/discover-page').then((m) => m.DiscoverPageComponent),
+  },
+  {
     path: 'studio',
     canActivate: [authGuard],
     loadComponent: () => import('./components/studio-page/studio-page').then((m) => m.StudioPageComponent),

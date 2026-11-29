@@ -40,7 +40,7 @@
     repeating-radial-gradient(circle, #32170B 0 2px, #49220F 3px 4px);
   border-radius: 50%;
 }
-.project-card__body { display: grid; gap: 0.35rem; padding-right: 4rem; }
+.project-card__body { display: grid; justify-items: start; gap: 0.45rem; padding-right: 4rem; }
 .project-card h2 { margin: 0; font-size: 1.3rem; }
 .project-card small { font-size: 0.78rem; }
 .project-card__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }

@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { finalize, Subscription } from 'rxjs';
+import { finalize, Observable, Subscription } from 'rxjs';
 import { Track } from '../models/track.model';
 import { TrackService } from './track.service';
 
@@ -29,6 +29,14 @@ export class AudioPlaybackService {
   }
 
   play(track: Track): void {
+    this.playFrom(track, this.tracksService.audio(track.id));
+  }
+
+  /**
+   * Lit un son fourni par une autre source que la bibliothèque, par exemple le
+   * mix d'une création du studio calculé dans le navigateur.
+   */
+  playFrom(track: Track, source: Observable<Blob>): void {
     this.removeFromQueue(track.id);
     this.audioRequest?.unsubscribe();
     this.releaseAudio();
@@ -38,7 +46,7 @@ export class AudioPlaybackService {
     this.audioError.set('');
     this.autoPlayPending = true;
     this.audioLoading.set(true);
-    this.audioRequest = this.tracksService.audio(track.id).pipe(
+    this.audioRequest = source.pipe(
       finalize(() => this.audioLoading.set(false)),
     ).subscribe({
       next: (blob) => {
@@ -55,9 +63,11 @@ export class AudioPlaybackService {
   }
 
   /** Si la piste est déjà chargée, bascule play/pause. Sinon, charge et démarre. */
-  playOrToggle(track: Track): void {
+  playOrToggle(track: Track, source?: Observable<Blob>): void {
     if (this.currentTrack()?.id === track.id && this.audioUrl()) {
       this.togglePlayback(this.audioElement);
+    } else if (source) {
+      this.playFrom(track, source);
     } else {
       this.play(track);
     }
@@ -68,7 +78,10 @@ export class AudioPlaybackService {
     if (!el || !this.audioUrl()) return;
     if (el.paused) {
       this.audioError.set('');
-      void el.play().catch((error: unknown) => {
+      // L'état est aussi synchronisé ici : certains navigateurs ne transmettent pas
+      // toujours l'événement « play » de l'élément audio.
+      void el.play().then(() => this.isPlaying.set(!el.paused)).catch((error: unknown) => {
+        this.isPlaying.set(false);
         const message = error instanceof DOMException && error.name === 'NotAllowedError'
           ? 'Le navigateur a bloqué le démarrage automatique. Utilisez le bouton lecture du lecteur.'
           : 'Impossible de démarrer la lecture audio.';
@@ -76,6 +89,7 @@ export class AudioPlaybackService {
       });
     } else {
       el.pause();
+      this.isPlaying.set(false);
     }
   }
 
@@ -197,6 +211,7 @@ export class AudioPlaybackService {
     if (error instanceof HttpErrorResponse && error.status === 404) {
       return 'Cette piste est introuvable ou ne vous appartient pas.';
     }
+    if (error instanceof Error && !(error instanceof HttpErrorResponse) && error.message) return error.message;
     return 'Impossible de charger cet audio. Réessayez.';
   }
 

@@ -14,6 +14,8 @@ import { Favorite } from "./models/Favorite.js";
 import { RevokedToken } from "./models/RevokedToken.js";
 import { getAudioBucket, storeAudioFile } from "./audio-storage.js";
 import { registerStudioRoutes } from "./studio-routes.js";
+import { registerDiscoverRoutes } from "./discover-routes.js";
+import { COVER_TYPES, MAX_COVER_SIZE, readCoverUpload, validateCover } from "./cover-image.js";
 
 // Le disque sert uniquement de zone temporaire avant le stockage audio dans GridFS.
 const UPLOADS = path.resolve("data/uploads");
@@ -135,6 +137,12 @@ const upload = multer({
   storage,
   limits: { fileSize: MAX_FILE_SIZE },
   fileFilter: (_request, file, callback) => {
+    // Le champ « cover » (pochette facultative) n'accepte que des images.
+    if (file.fieldname === "cover") {
+      if (COVER_TYPES.has(file.mimetype)) return callback(null, true);
+      console.error(`[multer] Pochette refusée : ${file.mimetype}`);
+      return callback(new Error("Format d’image non accepté"));
+    }
     // Seuls les types MIME audio demandés dans le sujet sont acceptés.
     if (allowed.has(file.mimetype)) {
       console.log(`[multer] Type accepté : ${file.mimetype}`);
@@ -144,6 +152,15 @@ const upload = multer({
     const error = new Error("Format audio non accepté");
     console.error(`[multer] Type refusé : ${file.mimetype}`, error);
     return callback(error);
+  },
+});
+
+const uploadCover = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_COVER_SIZE },
+  fileFilter: (_request, file, callback) => {
+    if (COVER_TYPES.has(file.mimetype)) return callback(null, true);
+    callback(new Error("Format d’image non accepté"));
   },
 });
 
@@ -185,6 +202,11 @@ function parseAudioAnalysis(body) {
     throw error;
   }
   return { bpm, key, waveform };
+}
+
+/** Une piste est visible par son propriétaire, ou par tous si elle est publique. */
+export function canSeeTrack(track, userId) {
+  return String(track.ownerId) === String(userId) || track.visibility === "public";
 }
 
 function parseTrackMetadata(body) {
@@ -480,6 +502,9 @@ export function createApp() {
         genre: track.genre || "",
         level: track.level || "",
         waveform: track.waveform || [],
+        visibility: track.visibility || "private",
+        publishedAt: track.publishedAt ?? null,
+        hasCover: Boolean(track.hasCover),
         _id: undefined,
       }));
 
@@ -514,8 +539,11 @@ export function createApp() {
   app.post(
     "/api/tracks",
     auth,
-    upload.single("audio"),
+    upload.fields([{ name: "audio", maxCount: 1 }, { name: "cover", maxCount: 1 }]),
     async (req, res, next) => {
+      // Le fichier audio et la pochette facultative arrivent dans req.files.
+      req.file = req.files?.audio?.[0];
+      const coverFile = req.files?.cover?.[0];
       try {
         if (!req.file) {
           console.warn(`[tracks] Upload sans fichier par ${req.auth.sub}`);
@@ -524,6 +552,7 @@ export function createApp() {
 
         const analysis = parseAudioAnalysis(req.body);
         const metadata = parseTrackMetadata(req.body);
+        const cover = coverFile ? await readCoverUpload(coverFile) : null;
         const audioFileId = await storeAudioFile(req.file, req.auth.sub);
         let track;
         try {
@@ -536,6 +565,7 @@ export function createApp() {
             size: req.file.size,
             ...analysis,
             ...metadata,
+            ...(cover ? { hasCover: true, coverImage: cover.buffer, coverMimeType: cover.mimeType } : {}),
           });
         } catch (error) {
           try {
@@ -551,13 +581,14 @@ export function createApp() {
       } catch (error) {
         console.error("[tracks] Erreur après l'enregistrement du fichier", error);
 
-        if (req.file) {
+        for (const temporary of [req.file, coverFile]) {
+          if (!temporary) continue;
           try {
-            await fsPromises.unlink(req.file.path);
-            console.log(`[tracks] Fichier temporaire supprimé : ${req.file.path}`);
+            await fsPromises.unlink(temporary.path);
+            console.log(`[tracks] Fichier temporaire supprimé : ${temporary.path}`);
           } catch (cleanupError) {
             if (cleanupError?.code !== "ENOENT") {
-              console.error(`[tracks] Impossible de supprimer le fichier temporaire ${req.file.path}`, cleanupError);
+              console.error(`[tracks] Impossible de supprimer le fichier temporaire ${temporary.path}`, cleanupError);
             }
           }
         }
@@ -609,6 +640,14 @@ export function createApp() {
         }
         updates.waveform = req.body.waveform;
       }
+      if (Object.hasOwn(req.body || {}, "visibility")) {
+        if (!["private", "public"].includes(req.body.visibility)) {
+          return res.status(400).json({ message: "Visibilité invalide" });
+        }
+        updates.visibility = req.body.visibility;
+        // La date de publication sert au classement « Les dernières publications ».
+        updates.publishedAt = req.body.visibility === "public" ? new Date() : null;
+      }
       if (!Object.keys(updates).length) {
         return res.status(400).json({ message: "Aucune métadonnée ou analyse audio fournie" });
       }
@@ -618,6 +657,9 @@ export function createApp() {
         { new: true, runValidators: true },
       );
       if (!track) return res.status(404).json({ message: "Piste inconnue" });
+      if (updates.visibility) {
+        console.log(`[tracks] Visibilité de ${track.id} : ${updates.visibility}`);
+      }
       return res.json(track.toPublic());
     } catch (error) {
       console.error(`[tracks] Erreur de mise à jour des métadonnées ${req.params.id}`, error);
@@ -693,8 +735,9 @@ export function createApp() {
         .populate("trackId")
         .lean();
 
+      // Une piste devenue privée n'est plus visible que par son propriétaire.
       const items = favorites
-        .filter((fav) => fav.trackId != null)
+        .filter((fav) => fav.trackId != null && canSeeTrack(fav.trackId, req.auth.sub))
         .map((fav) => {
           const track = fav.trackId;
           return {
@@ -710,6 +753,9 @@ export function createApp() {
             genre: track.genre || "",
             level: track.level || "",
             waveform: track.waveform || [],
+            visibility: track.visibility || "private",
+            publishedAt: track.publishedAt ?? null,
+            hasCover: Boolean(track.hasCover),
             createdAt: track.createdAt,
             favoritedAt: fav.createdAt,
           };
@@ -744,8 +790,10 @@ export function createApp() {
         return res.status(400).json({ message: "Identifiant de piste invalide" });
       }
 
+      // On ne peut mettre en favori qu'une piste à soi ou publique.
       const track = await Track.findById(trackId);
-      if (!track) {
+      if (!track || !canSeeTrack(track, req.auth.sub)) {
+        console.warn(`[favorites] Piste inconnue ou privée refusée : ${trackId}`);
         return res.status(404).json({ message: "Piste inconnue" });
       }
 
@@ -791,7 +839,7 @@ export function createApp() {
     }
   });
 
-  /** Envoie le contenu binaire d'une piste après vérification de sa propriété ou de sa présence en favori. */
+  /** Envoie le contenu binaire d'une piste à son propriétaire, ou à tous si elle est publique. */
   app.get("/api/tracks/:id/audio", auth, async (req, res, next) => {
     try {
       // Vérification d'abord si la piste appartient à l'utilisateur
@@ -800,19 +848,12 @@ export function createApp() {
         ownerId: req.auth.sub,
       }).select("+storedName +audioFileId");
 
-      // Si l'utilisateur n'est pas le propriétaire, vérifier s'il a mis cette piste en favori
+      // Sinon, la piste n'est lisible que si elle est publique (un favori ne suffit plus).
       if (!track && mongoose.isValidObjectId(req.params.id)) {
-        try {
-          const isFav = await Favorite.exists({
-            trackId: req.params.id,
-            userId: req.auth.sub,
-          });
-          if (isFav) {
-            track = await Track.findById(req.params.id).select("+storedName +audioFileId");
-          }
-        } catch {
-          // Si Favorite.exists échoue (ex. mock dans un test), track reste null
-        }
+        track = await Track.findOne({
+          _id: req.params.id,
+          visibility: "public",
+        }).select("+storedName +audioFileId");
       }
 
       if (!track) {
@@ -853,6 +894,63 @@ export function createApp() {
     } catch (error) {
       console.error("[tracks] Erreur de préparation du flux audio", error);
       next(error);
+    }
+  });
+
+  /** Pochette d'un morceau : visible par son propriétaire, ou par tous si le morceau est public. */
+  app.get("/api/tracks/:id/cover", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Pochette introuvable" });
+      const track = await Track.findOne({
+        _id: req.params.id,
+        $or: [{ ownerId: req.auth.sub }, { visibility: "public" }],
+      }).select("+coverImage +coverMimeType");
+      if (!track?.coverImage || !track.coverMimeType) {
+        return res.status(404).json({ message: "Pochette introuvable" });
+      }
+      res.type(track.coverMimeType).set("Cache-Control", "private, max-age=3600");
+      return res.send(track.coverImage);
+    } catch (error) {
+      console.error(`[tracks] Erreur de lecture de la pochette ${req.params.id}`, error);
+      return next(error);
+    }
+  });
+
+  /** Ajoute ou remplace la pochette d'un morceau de l'utilisateur (champ multipart « cover »). */
+  app.put("/api/tracks/:id/cover", auth, uploadCover.single("cover"), async (req, res, next) => {
+    try {
+      if (!req.file) return res.status(400).json({ message: "Image de pochette requise" });
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Piste inconnue" });
+      const cover = validateCover(req.file.buffer, req.file.mimetype);
+      const track = await Track.findOneAndUpdate(
+        { _id: req.params.id, ownerId: req.auth.sub },
+        { $set: { hasCover: true, coverImage: cover.buffer, coverMimeType: cover.mimeType } },
+        { new: true, runValidators: true },
+      );
+      if (!track) return res.status(404).json({ message: "Piste inconnue" });
+      console.log(`[tracks] Pochette mise à jour : ${track.id}`);
+      return res.json(track.toPublic());
+    } catch (error) {
+      console.error(`[tracks] Erreur de mise à jour de la pochette ${req.params.id}`, error);
+      return next(error);
+    }
+  });
+
+  /** Retire la pochette d'un morceau de l'utilisateur. */
+  app.delete("/api/tracks/:id/cover", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Piste inconnue" });
+      const track = await Track.findOneAndUpdate(
+        { _id: req.params.id, ownerId: req.auth.sub },
+        { $set: { hasCover: false }, $unset: { coverImage: 1, coverMimeType: 1 } },
+        { new: true },
+      );
+      if (!track) return res.status(404).json({ message: "Piste inconnue" });
+      console.log(`[tracks] Pochette retirée : ${track.id}`);
+      return res.json(track.toPublic());
+    } catch (error) {
+      console.error(`[tracks] Erreur de suppression de la pochette ${req.params.id}`, error);
+      return next(error);
     }
   });
 
@@ -968,6 +1066,8 @@ export function createApp() {
 
   // Studio multipiste : projets privés et imports MP3 (voir studio-routes.js).
   registerStudioRoutes(app, { auth, storage });
+  // Page Découvrir et favoris des créations publiques (voir discover-routes.js).
+  registerDiscoverRoutes(app, { auth });
 
   /** Gestionnaire central des erreurs connues de l'application. */
   app.use((error, _req, res, next) => {

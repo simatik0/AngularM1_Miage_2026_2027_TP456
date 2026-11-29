@@ -3,9 +3,9 @@ import mongoose from "mongoose";
 import fsPromises from "node:fs/promises";
 import path from "node:path";
 import { Track } from "./models/Track.js";
-import { Favorite } from "./models/Favorite.js";
 import { StudioProject, MAX_STUDIO_TRACKS } from "./models/StudioProject.js";
 import { StudioUpload } from "./models/StudioUpload.js";
+import { StudioFavorite } from "./models/StudioFavorite.js";
 import { getAudioBucket, storeAudioFile } from "./audio-storage.js";
 
 /*
@@ -106,7 +106,7 @@ export function parseProjectTrack(raw, index) {
   };
 }
 
-/** Valide le corps d'un PUT : nom, tempo et/ou liste complète des pistes. */
+/** Valide le corps d'un PUT : nom, tempo, visibilité et/ou liste complète des pistes. */
 export function parseProjectUpdate(body) {
   const updates = {};
   if (Object.hasOwn(body || {}, "name")) updates.name = parseProjectName(body.name);
@@ -115,6 +115,10 @@ export function parseProjectUpdate(body) {
       throw badRequest("Tempo invalide");
     }
     updates.bpm = body.bpm;
+  }
+  if (Object.hasOwn(body || {}, "visibility")) {
+    if (!["private", "public"].includes(body.visibility)) throw badRequest("Visibilité invalide");
+    updates.visibility = body.visibility;
   }
   if (Object.hasOwn(body || {}, "tracks")) {
     if (!Array.isArray(body.tracks)) throw badRequest("La liste des pistes est invalide");
@@ -137,7 +141,7 @@ function parseProjectName(value) {
 
 /**
  * Vérifie que chaque source audio est accessible à l'utilisateur :
- * piste de la bibliothèque qui lui appartient ou qu'il a en favori,
+ * piste de la bibliothèque qui lui appartient ou qui est publique,
  * ou fichier MP3 qu'il a lui-même importé dans le studio.
  */
 async function assertSourcesAllowed(tracks, userId) {
@@ -145,11 +149,9 @@ async function assertSourcesAllowed(tracks, userId) {
   const uploadIds = [...new Set(tracks.filter((t) => t.source === "upload").map((t) => t.uploadId))];
 
   if (libraryIds.length) {
-    const favorites = await Favorite.find({ userId, trackId: { $in: libraryIds } }).select("trackId").lean();
-    const favoriteIds = favorites.map((favorite) => favorite.trackId);
     const allowed = await Track.find({
       _id: { $in: libraryIds },
-      $or: [{ ownerId: userId }, { _id: { $in: favoriteIds } }],
+      $or: [{ ownerId: userId }, { visibility: "public" }],
     }).select("_id").lean();
     if (allowed.length !== libraryIds.length) {
       console.warn(`[studio] Piste de bibliothèque refusée pour ${userId}`);
@@ -263,8 +265,17 @@ export function registerStudioRoutes(app, { auth, storage }) {
         return res.status(404).json({ message: "Fichier audio inconnu ou non autorisé" });
       }
 
+      const tracksAfter = updates.tracks ?? project.tracks;
+      const visibilityAfter = updates.visibility ?? project.visibility;
+      if (visibilityAfter === "public" && tracksAfter.length === 0) {
+        return res.status(400).json({ message: "Ajoutez au moins une piste avant de publier le projet" });
+      }
+      if (updates.visibility === "public" && project.visibility !== "public") updates.publishedAt = new Date();
+      if (updates.visibility === "private") updates.publishedAt = null;
+
       project.set(updates);
       await project.save();
+      if (updates.visibility) console.log(`[studio] Visibilité de ${project.id} : ${project.visibility}`);
       console.log(`[studio] Projet enregistré : ${project.id} (${project.tracks.length} piste(s))`);
 
       if (updates.tracks) {
@@ -288,6 +299,11 @@ export function registerStudioRoutes(app, { auth, storage }) {
         return res.status(404).json({ message: "Projet inconnu" });
       }
       console.log(`[studio] Projet supprimé : ${req.params.id}`);
+      try {
+        await StudioFavorite.deleteMany({ projectId: project._id });
+      } catch (error) {
+        console.error(`[studio] Favoris du projet ${req.params.id} non supprimés`, error);
+      }
       await removeUnusedUploads(req.auth.sub, uploadIdsOf(project.tracks));
       return res.status(204).end();
     } catch (error) {
