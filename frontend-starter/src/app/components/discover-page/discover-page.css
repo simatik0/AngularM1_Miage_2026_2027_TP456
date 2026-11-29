@@ -1,6 +1,6 @@
 .discover { display: grid; gap: 1.5rem; }
 .discover-hero { margin-bottom: 0; }
-.discover-hero .heading-period { color: #D96B35; }
+.discover-hero .heading-period { color: var(--accent-bright); }
 
 /* Recherche et filtres */
 .discover-tools {

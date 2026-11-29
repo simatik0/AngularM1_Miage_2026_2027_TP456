@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -6,6 +6,13 @@ import { AuthService } from '../../shared/services/auth.service';
 import { AudioPlayerComponent } from '../audio-player/audio-player';
 
 type Theme = 'dark' | 'light';
+
+/** Clé du choix de thème dans le navigateur (le brun est le thème par défaut). */
+export const THEME_STORAGE_KEY = 'gpc_theme';
+
+export function storedTheme(): Theme {
+  return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+}
 
 @Component({
   selector: 'app-root',
@@ -17,21 +24,22 @@ export class AppComponent {
   readonly auth = inject(AuthService);
   readonly logoutError = signal('');
   readonly profileMenuOpen = signal(false);
-  readonly theme = signal<Theme>('light');
+  /** Brun (sombre) par défaut ; le mode clair choisi est mémorisé. */
+  readonly theme = signal<Theme>(storedTheme());
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly pageContainer = viewChild<ElementRef<HTMLElement>>('pageContainer');
 
   constructor() {
-    const currentTheme = this.document.documentElement.dataset['theme'];
-    if (currentTheme === 'light') this.theme.set('light');
-    this.document.documentElement.dataset['theme'] = this.theme();
+    effect(() => {
+      const theme = this.theme();
+      this.document.documentElement.dataset['theme'] = theme;
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    });
   }
 
   toggleTheme(): void {
-    const nextTheme: Theme = this.theme() === 'dark' ? 'light' : 'dark';
-    this.theme.set(nextTheme);
-    this.document.documentElement.dataset['theme'] = nextTheme;
+    this.theme.update((theme) => (theme === 'dark' ? 'light' : 'dark'));
   }
 
   toggleProfileMenu(): void {

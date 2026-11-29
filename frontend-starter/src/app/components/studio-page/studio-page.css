@@ -1,6 +1,6 @@
 .studio-list { display: grid; gap: 1.25rem; }
 .studio-hero { margin-bottom: 0; }
-.studio-hero h1 .heading-period { color: #D96B35; }
+.studio-hero h1 .heading-period { color: var(--accent-bright); }
 .new-project {
   display: flex;
   align-items: flex-end;

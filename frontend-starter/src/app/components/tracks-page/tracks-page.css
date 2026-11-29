@@ -1,5 +1,5 @@
 :host { display: block; }
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) 13rem; align-items: center; column-gap: 2rem; row-gap: 1.5rem; min-height: 19rem; margin-bottom: 1.5rem; padding: clamp(1.5rem, 4vw, 3.2rem); }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 13rem; align-items: center; column-gap: 2rem; row-gap: 1.5rem; min-height: 15rem; }
 .hero-copy { align-self: center; }
 .hero .eyebrow { display: flex; align-items: center; gap: 0.55rem; margin: 0 0 1.15rem; }
 .live-dot, .hero-meta i, .player-indicator { display: inline-block; width: 0.48rem; height: 0.48rem; background: var(--accent); border-radius: 50%; box-shadow: 0 0 12px var(--accent); }
@@ -10,9 +10,9 @@
 .hero-note { position: relative; display: grid; min-height: 10rem; place-items: center; color: var(--accent); }
 .hero-note__halo { position: absolute; width: 10.5rem; aspect-ratio: 1; background: radial-gradient(circle, #D96B35 0 10%, #572811 10.5% 13%, transparent 13.5%), repeating-radial-gradient(circle, #32170B 0 2px, #49220F 3px 4px); border: 1px solid var(--camel); border-radius: 50%; box-shadow: 0 0 0 0.65rem rgb(245 235 217 / 6%), 0 0 0 1.2rem rgb(245 235 217 / 4%); transform: rotate(-12deg); }
 .hero-note__symbol { z-index: 1; display: grid; width: 2.1rem; height: 2.1rem; place-items: center; margin-top: -0.2rem; color: #F5EBD9; font-family: 'Lobster', cursive; font-size: 0.75rem; background: var(--accent); border: 1px solid var(--camel); border-radius: 50%; }
-.hero-note__caption { position: absolute; right: 0; bottom: 0.2rem; color: #E6D1B3; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.2em; line-height: 1.6; }
-.hero-meta { display: flex; align-items: center; justify-content: space-between; gap: 1rem; grid-column: 1 / -1; padding-top: 1rem; color: #E6D1B3; font-size: 0.75rem; border-top: 1px solid rgb(245 235 217 / 25%); }
-.hero-meta b { color: #F5EBD9; font-size: 1rem; }
+.hero-note__caption { position: absolute; right: 0; bottom: 0.2rem; color: var(--muted); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.2em; line-height: 1.6; }
+.hero-meta { display: flex; align-items: center; justify-content: space-between; gap: 1rem; grid-column: 1 / -1; padding-top: 1rem; color: var(--muted); font-size: 0.75rem; border-top: 1px solid var(--line); }
+.hero-meta b { color: var(--text); font-size: 1rem; }
 .hero-meta span:last-child { display: flex; align-items: center; gap: 0.5rem; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.13em; }
 .hero-meta i { width: 0.35rem; height: 0.35rem; }
 .library-layout { display: grid; grid-template-columns: minmax(17rem, 0.78fr) minmax(0, 1.7fr); gap: 1.25rem; align-items: start; }

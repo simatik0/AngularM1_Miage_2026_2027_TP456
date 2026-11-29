@@ -3,6 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <base href="/" />
+    <script>
+      // Applique le thème avant le démarrage d'Angular pour éviter un flash de couleur :
+      // brun par défaut, clair seulement si l'utilisateur l'a choisi.
+      document.documentElement.dataset.theme = localStorage.getItem('gpc_theme') === 'light' ? 'light' : 'dark';
+    </script>
     <title>RetroSound Records — musique à collectionner</title>
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

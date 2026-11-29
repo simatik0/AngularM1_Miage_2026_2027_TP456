@@ -47,29 +47,25 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
 a:hover { color: var(--accent-bright); }
 ::selection { color: #FFF9EF; background: var(--accent); }
 
+/*
+ * En-tête de page (titre, sur-titre et introduction) : sans fond ni cadre,
+ * séparé du contenu par un simple trait. Les couleurs suivent le thème.
+ */
 .hero {
   position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  margin-bottom: 1.25rem;
-  padding: clamp(1.5rem, 4vw, 3rem);
-  color: #F5EBD9;
-  background:
-    radial-gradient(circle at 82% 50%, rgb(217 107 53 / 16%), transparent 17rem),
-    #572811;
-  border: 1px solid rgb(197 139 82 / 48%);
-  border-radius: 1.25rem;
-  box-shadow: 0 16px 38px rgb(87 40 17 / 13%);
+  margin-bottom: 1.5rem;
+  padding: 0.5rem 0 1.5rem;
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
 }
-.hero h1 { margin: 0.5rem 0; color: #F5EBD9; }
-.hero p:last-child { max-width: 42rem; margin-bottom: 0; color: #E6D1B3; }
+.hero h1 { margin: 0.5rem 0; color: var(--text); }
+.hero p:last-child { max-width: 42rem; margin-bottom: 0; color: var(--muted); }
 .eyebrow {
   color: var(--accent);
   font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.16em;
 }
-.hero .eyebrow { color: #D96B35; }
 
 .card {
   min-width: 0;
@@ -327,7 +323,6 @@ audio { width: 100%; accent-color: var(--accent); }
     radial-gradient(ellipse at 92% 3%, var(--page-glow), transparent 30rem),
     var(--page);
 }
-[data-theme='dark'] .hero { border-color: rgb(197 139 82 / 50%); }
 [data-theme='dark'] .auth-story { border-color: rgb(197 139 82 / 50%); }
 
 @media (max-width: 760px) {
