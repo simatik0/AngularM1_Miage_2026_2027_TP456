@@ -1,7 +1,12 @@
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../shared/services/auth.service';
+import { SocialService } from '../../shared/services/social.service';
+import { TrackService } from '../../shared/services/track.service';
+import { Track } from '../../shared/models/track.model';
+import { User } from '../../shared/models/user.model';
 
 function trimmedMinLength(minimumLength: number): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
@@ -24,6 +29,18 @@ function trimmedMinLength(minimumLength: number): ValidatorFn {
 })
 export class ProfilePageComponent {
   readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly social = inject(SocialService);
+  private readonly trackService = inject(TrackService);
+  readonly viewedUser = signal<(User & { tracks?: Track[] }) | null>(null);
+  readonly tracks = signal<Track[]>([]);
+  readonly isOwnProfile = signal(true);
+  readonly avatarPreviewOpen = signal(false);
+  readonly avatarMenuOpen = signal(false);
+  readonly settingsOpen = signal(false);
+  readonly blockedUsers = signal<Array<{ id: string; name: string; hasProfileImage: boolean }>>([]);
+  readonly publicAvatarUrl = signal<string | null>(null);
   readonly error = signal('');
   readonly success = signal('');
   readonly saving = signal(false);
@@ -36,19 +53,107 @@ export class ProfilePageComponent {
       validators: [Validators.required, trimmedMinLength(2)],
     }),
     bio: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(500)] }),
+    profileVisibility: new FormControl<'public' | 'private'>('private', { nonNullable: true }),
   });
 
   constructor() {
-    this.load();
+    this.route.paramMap.subscribe((params) => {
+      const userId = params.get('id');
+      if (userId) this.loadPublicProfile(userId);
+      else this.load();
+    });
   }
 
   load(): void {
+    this.isOwnProfile.set(true);
     this.error.set('');
     this.auth.profile().subscribe({
       next: (user) => {
-        this.form.setValue({ name: user.name, bio: user.bio || '' });
+        this.viewedUser.set(user);
+        this.form.setValue({
+          name: user.name,
+          bio: user.bio || '',
+          profileVisibility: user.profileVisibility || 'private',
+        });
+        this.trackService.list(1, 50).subscribe({
+          next: (page) => this.tracks.set(page.items),
+          error: () => this.tracks.set([]),
+        });
       },
       error: () => this.error.set('Impossible de charger votre profil.'),
+    });
+  }
+
+  loadPublicProfile(userId: string): void {
+    this.isOwnProfile.set(this.auth.currentUser()?.id === userId);
+    this.error.set('');
+    this.social.publicProfile(userId).subscribe({
+      next: (user) => {
+        this.viewedUser.set(user);
+        this.tracks.set(user.tracks || []);
+        if (this.isOwnProfile()) {
+          this.form.setValue({
+            name: user.name,
+            bio: user.bio || '',
+            profileVisibility: user.profileVisibility || 'private',
+          });
+        }
+        if (!this.isOwnProfile()) {
+          this.publicAvatarUrl.set(null);
+          this.social.publicAvatar(userId).subscribe({
+            next: (image) => this.publicAvatarUrl.set(URL.createObjectURL(image)),
+            error: () => this.publicAvatarUrl.set(null),
+          });
+        }
+      },
+      error: () => this.error.set('Impossible de charger ce profil.'),
+    });
+  }
+
+  openAvatarMenu(): void {
+    if (!this.isOwnProfile()) {
+      this.avatarPreviewOpen.set(true);
+      return;
+    }
+    this.avatarMenuOpen.update((open) => !open);
+  }
+
+  openAvatarPreview(): void {
+    this.avatarMenuOpen.set(false);
+    this.avatarPreviewOpen.set(true);
+  }
+
+  closeAvatarPreview(): void {
+    this.avatarPreviewOpen.set(false);
+  }
+
+  triggerAvatarChange(): void {
+    this.avatarMenuOpen.set(false);
+    this.imageInput()?.nativeElement.click();
+  }
+
+  openSettings(): void {
+    this.settingsOpen.set(true);
+    this.social.blockedUsers().subscribe({
+      next: (users) => this.blockedUsers.set(users),
+      error: () => this.blockedUsers.set([]),
+    });
+  }
+
+  closeSettings(): void {
+    this.settingsOpen.set(false);
+  }
+
+  unblock(userId: string): void {
+    this.social.unblockUser(userId).subscribe({
+      next: () => this.blockedUsers.update((users) => users.filter((user) => user.id !== userId)),
+    });
+  }
+
+  logout(): void {
+    this.auth.logout().subscribe({
+      complete: () => void this.router.navigateByUrl('/login'),
+      error: () => void this.router.navigateByUrl('/login'),
     });
   }
 
@@ -70,7 +175,7 @@ export class ProfilePageComponent {
     this.form.disable();
 
     this.auth
-      .updateProfile(name, bio)
+      .updateProfile(name, bio, this.form.controls.profileVisibility.value)
       .pipe(
         finalize(() => {
           this.saving.set(false);
@@ -79,7 +184,14 @@ export class ProfilePageComponent {
       )
       .subscribe({
         next: (user) => {
-          this.form.setValue({ name: user.name, bio: user.bio || '' });
+          this.viewedUser.update((current) =>
+            current ? { ...current, ...user } : user,
+          );
+          this.form.setValue({
+            name: user.name,
+            bio: user.bio || '',
+            profileVisibility: user.profileVisibility || 'private',
+          });
           this.success.set('Votre profil a bien été mis à jour.');
         },
         error: () => this.error.set('Impossible d’enregistrer votre profil. Veuillez réessayer.'),

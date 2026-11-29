@@ -29,8 +29,34 @@ Le contrat HTTP ne dépend pas du choix de persistance : le backend fourni utili
 | GET | `/favorites/ids` | JWT | `200 string[]` identifiants des musiques favorites |
 | POST | `/favorites/:trackId` | JWT | `201 Favorite` ajoute la musique aux favoris |
 | DELETE | `/favorites/:trackId` | JWT | `204` retire la musique des favoris |
+| PUT | `/users/me/profile` | JWT, `{name,bio,profileVisibility}` | `200 User` ; visibilité `public` ou `private` |
+| GET | `/users/search?q=...` | JWT | `200 User[]` utilisateurs trouvés avec visibilité limitée |
+| GET | `/users/:id` | JWT | `200 User` public/ami ou profil minimal privé |
+| GET | `/friends` | JWT | `200 User[]` amis acceptés |
+| GET | `/friends/requests` | JWT | `200` demandes d'amitié reçues |
+| POST | `/friends/:userId/request` | JWT | `201` demande d'amitié |
+| PUT | `/friends/:userId/accept` | JWT | `200 {status:"accepted"}` |
+| DELETE | `/friends/:userId` | JWT | `204` retire la relation |
+| POST | `/users/:id/block` | JWT | `201 {blocked:true}` ; supprime aussi les relations |
+| DELETE | `/users/:id/block` | JWT | `204` débloque l'utilisateur |
+| GET | `/tracks/search?q=...&bpm=...&key=...&genre=...` | JWT | `200 Track[]` morceaux publics, amis ou partagés |
+| POST | `/tracks/:id/share/:userId` | JWT | `201 Track` partage privé avec un utilisateur |
+| DELETE | `/tracks/:id/share/:userId` | JWT | `204` révoque le partage |
+| GET | `/tracks/:id/access` | JWT | `200 User[]` personnes ayant reçu le partage |
+| GET | `/notifications` | JWT | `50` notifications les plus récentes |
+| GET | `/notifications/unread-count` | JWT | `{count}` nombre de notifications non lues |
+| PUT | `/notifications/:id/read` | JWT | marque une notification comme lue |
+| PUT | `/notifications/read-all` | JWT | marque toutes les notifications comme lues |
+| DELETE | `/friends/requests/:requestId` | JWT | refuse une demande d'amitié |
+| GET | `/blocks` | JWT | liste des utilisateurs bloqués |
+| GET | `/users/:id/avatar` | JWT | avatar public ou de profil privé limité aux non-bloqués |
 
 `Page<Track>` contient `items`, `page`, `limit`, `total` et `pages`. Un objet `Track` inclut `bpm` (20–300 ou `null`), `key`, `waveform` (128 amplitudes entre 0 et 1), `tuning`, `genre` et `level`. Le navigateur analyse localement l’audio décodé avant son upload ; les octets audio ne sont pas envoyés à un service tiers pour cette analyse. BPM et tonalité peuvent être corrigés manuellement. La forme d’onde n’est affichée que si l’utilisateur ouvre sa visualisation depuis le lecteur. Les pistes plus anciennes sans analyse conservent une forme d’onde vide. Formats audio acceptés : MP3, WAV, OGG et M4A, 25 Mo maximum. Les filtres de format, date, BPM, tonalité, accordage, genre, niveau, favoris et tri s'appliquent aux pistes de la page courante.
+
+`Track.visibility` vaut `private` par défaut, puis `friends` ou `public`. `sharedWith`
+contient les identifiants des utilisateurs ayant reçu un partage privé. Le champ
+est masqué des réponses normales et peut être consulté par le propriétaire sur
+`GET /api/tracks/:id/access`.
 
 `User` inclut `bio` et `hasProfileImage`, sans exposer les octets de la photo ni le mot de passe. La photo est enregistrée comme donnée binaire et son type MIME dans le document utilisateur MongoDB. Une `Playlist` privée inclut `id`, `name`, `trackIds` et `createdAt`.
 

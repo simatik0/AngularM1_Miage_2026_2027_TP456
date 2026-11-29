@@ -5,5 +5,6 @@ export interface User {
   email: string;
   bio: string;
   hasProfileImage: boolean;
+  profileVisibility: 'public' | 'private';
   createdAt: string;
 }

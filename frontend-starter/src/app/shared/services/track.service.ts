@@ -21,7 +21,7 @@ export class TrackService {
     });
   }
 
-  upload(file: File, title: string, analysis: TrackAnalysis) {
+  upload(file: File, title: string, analysis: TrackAnalysis, visibility: 'public' | 'friends' | 'private' = 'private') {
     const body = new FormData();
     body.append('audio', file);
     body.append('title', title);
@@ -31,6 +31,7 @@ export class TrackService {
     body.append('genre', '');
     body.append('level', '');
     body.append('waveform', JSON.stringify(analysis.waveform));
+    body.append('visibility', visibility);
     return this.http.post<Track>('/api/tracks', body, {
       observe: 'events',
       reportProgress: true,

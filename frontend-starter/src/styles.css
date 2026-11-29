@@ -303,8 +303,8 @@ audio { width: 100%; accent-color: var(--accent); }
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --page: #572811;
-  --page-glow: rgb(217 107 53 / 15%);
+  --page: #1F100A;
+  --page-glow: rgb(217 107 53 / 8%);
   --text: #F5EBD9;
   --muted: #D1B58F;
   --line: rgb(245 235 217 / 18%);

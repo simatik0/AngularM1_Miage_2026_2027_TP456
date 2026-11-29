@@ -29,6 +29,12 @@
         <label for="track-title">Donnez un nom à votre piste <span>OPTIONNEL</span></label>
         <input id="track-title" [formControl]="title" aria-describedby="title-help" />
         <small id="title-help">Laissez vide pour utiliser le nom du fichier.</small>
+        <label for="track-visibility">Visibilité du morceau</label>
+        <select id="track-visibility" [formControl]="form.controls.visibility">
+          <option value="private">Privé</option>
+          <option value="friends">Visible aux amis</option>
+          <option value="public">Public</option>
+        </select>
 
         <label class="file-label" for="audio-file">Votre fichier audio</label>
         <div class="file-drop">
@@ -182,6 +188,13 @@
                       <select formControlName="level">
                         <option value="">Non défini</option><option value="debutant">Débutant</option>
                         <option value="intermediaire">Intermédiaire</option><option value="avance">Avancé</option>
+                      </select>
+                    </label>
+                    <label>Visibilité
+                      <select formControlName="visibility">
+                        <option value="private">Privé</option>
+                        <option value="friends">Visible aux amis</option>
+                        <option value="public">Public</option>
                       </select>
                     </label>
                     @if (metadataError()) { <p class="error" role="alert">{{ metadataError() }}</p> }

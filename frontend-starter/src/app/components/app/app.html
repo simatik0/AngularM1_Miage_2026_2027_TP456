@@ -1,4 +1,17 @@
 <header class="site-header">
+  <button class="header-theme-toggle" type="button" (click)="toggleTheme()"
+    [attr.aria-label]="theme() === 'dark' ? 'Activer le thème clair' : 'Activer le thème sombre'"
+    [attr.aria-pressed]="theme() === 'light'"
+    title="{{ theme() === 'dark' ? 'Mode clair' : 'Mode sombre' }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      @if (theme() === 'dark') {
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"></path>
+      } @else {
+        <path d="M20 15.2A8.5 8.5 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z"></path>
+      }
+    </svg>
+  </button>
   <a class="brand" routerLink="/" aria-label="RetroSound Records, accueil">
     <span class="brand-mark" aria-hidden="true"><span></span></span>
     <span class="brand-copy">
@@ -12,23 +25,66 @@
         <a routerLink="/tracks" routerLinkActive="is-active">Bibliothèque</a>
         <a routerLink="/playlists" routerLinkActive="is-active">Playlists</a>
         <a routerLink="/favorites" routerLinkActive="is-active">Mes favoris</a>
+        <a routerLink="/social" routerLinkActive="is-active">Communauté</a>
+        <div class="notification-menu"
+          (mouseenter)="openNotifications()" (mouseleave)="closeNotifications()">
+          <button class="notification-trigger" type="button" (click)="toggleNotifications()"
+            [attr.aria-expanded]="notificationMenuOpen()" aria-haspopup="menu"
+            aria-label="Notifications">
+            <svg class="notification-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z" />
+              <path d="M10 20h4" />
+            </svg>
+            @if (unreadCount() > 0) {
+              <span class="notification-badge">{{ unreadCount() > 99 ? '99+' : unreadCount() }}</span>
+            }
+          </button>
+          @if (notificationMenuOpen()) {
+            <div class="notification-dropdown" role="menu" aria-label="Notifications"
+              (mouseenter)="keepNotificationsOpen()" (mouseleave)="closeNotifications()">
+              <div class="notification-heading">
+                <strong>Notifications</strong>
+                <button type="button" (click)="loadNotifications()">Actualiser</button>
+              </div>
+              <div class="notification-list">
+                @for (notification of notifications(); track notification.id) {
+                  <article class="notification-item" [class.notification-item--unread]="!notification.read"
+                    (click)="markNotificationRead(notification)">
+                    <div class="notification-avatar" aria-hidden="true">
+                      {{ notification.actor?.name?.charAt(0) || '♪' }}
+                    </div>
+                    <div class="notification-content">
+                      <p>
+                        @if (notification.actor) { <strong>{{ notification.actor.name }}</strong> }
+                        {{ notification.message }}
+                      </p>
+                      <small>{{ notification.createdAt | date:'dd MMM à HH:mm' }}</small>
+                      @if (notification.type === 'friend_request') {
+                        <div class="notification-actions" role="presentation">
+                          <button type="button" (click)="$event.stopPropagation(); acceptNotification(notification)">Accepter</button>
+                          <button class="notification-refuse" type="button"
+                            (click)="$event.stopPropagation(); refuseNotification(notification)">Refuser</button>
+                        </div>
+                      }
+                    </div>
+                  </article>
+                } @empty {
+                  <p class="notification-empty">Aucune notification pour le moment.</p>
+                }
+              </div>
+            </div>
+          }
+        </div>
         @if (auth.currentUser(); as user) {
           <div class="profile-menu">
-            <button class="avatar-trigger" type="button" (click)="toggleProfileMenu()"
-              [attr.aria-expanded]="profileMenuOpen()" aria-haspopup="menu"
-              [attr.aria-label]="'Menu du profil de ' + user.name">
+            <a class="avatar-trigger" routerLink="/profile"
+              [attr.aria-label]="'Ouvrir le profil de ' + user.name">
               @if (auth.avatarUrl(); as avatar) {
                 <img [src]="avatar" alt="" />
               } @else {
                 <span aria-hidden="true">♪</span>
               }
-            </button>
-            @if (profileMenuOpen()) {
-              <div class="profile-dropdown" role="menu">
-                <a routerLink="/profile" role="menuitem" (click)="closeProfileMenu()">Mon profil</a>
-                <button type="button" role="menuitem" (click)="closeProfileMenu(); logout()">Déconnexion</button>
-              </div>
-            }
+            </a>
           </div>
         }
       } @else {
@@ -36,12 +92,6 @@
         <a class="button button--primary" routerLink="/register">Créer un compte</a>
       }
     </nav>
-    <button class="theme-toggle" type="button" (click)="toggleTheme()"
-      [attr.aria-label]="theme() === 'dark' ? 'Activer le thème clair' : 'Activer le thème sombre'"
-      [attr.aria-pressed]="theme() === 'light'">
-      <span class="theme-toggle__icon" aria-hidden="true">{{ theme() === 'dark' ? '☼' : '☾' }}</span>
-      <span class="theme-toggle__label">{{ theme() === 'dark' ? 'Clair' : 'Sombre' }}</span>
-    </button>
   </div>
 </header>
 

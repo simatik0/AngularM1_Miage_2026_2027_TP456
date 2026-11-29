@@ -1,45 +1,130 @@
-import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { Component, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../shared/services/auth.service';
 import { AudioPlayerComponent } from '../audio-player/audio-player';
+import { SocialNotification, SocialService } from '../../shared/services/social.service';
 
 type Theme = 'dark' | 'light';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, AudioPlayerComponent],
+  imports: [DatePipe, RouterLink, RouterLinkActive, RouterOutlet, AudioPlayerComponent],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
 export class AppComponent {
   readonly auth = inject(AuthService);
   readonly logoutError = signal('');
-  readonly profileMenuOpen = signal(false);
+  readonly notificationMenuOpen = signal(false);
+  readonly notificationPinned = signal(false);
+  readonly notifications = signal<SocialNotification[]>([]);
+  readonly unreadCount = signal(0);
   readonly theme = signal<Theme>('light');
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
+  private readonly social = inject(SocialService);
   private readonly pageContainer = viewChild<ElementRef<HTMLElement>>('pageContainer');
+  private notificationCloseTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
-    const currentTheme = this.document.documentElement.dataset['theme'];
-    if (currentTheme === 'light') this.theme.set('light');
+    const savedTheme = localStorage.getItem('retrosound-theme');
+    const currentTheme = savedTheme === 'dark' || savedTheme === 'light'
+      ? savedTheme
+      : this.document.documentElement.dataset['theme'] === 'dark'
+        ? 'dark'
+        : 'light';
+    this.theme.set(currentTheme);
     this.document.documentElement.dataset['theme'] = this.theme();
+    if (this.auth.isAuthenticated()) this.loadNotifications();
+    effect(() => {
+      if (this.auth.isAuthenticated()) this.loadNotifications();
+    });
   }
 
   toggleTheme(): void {
     const nextTheme: Theme = this.theme() === 'dark' ? 'light' : 'dark';
     this.theme.set(nextTheme);
     this.document.documentElement.dataset['theme'] = nextTheme;
+    localStorage.setItem('retrosound-theme', nextTheme);
   }
 
-  toggleProfileMenu(): void {
-    this.profileMenuOpen.update((open) => !open);
+  toggleNotifications(): void {
+    if (this.notificationMenuOpen()) {
+      this.notificationPinned.set(false);
+      this.notificationMenuOpen.set(false);
+      return;
+    }
+    this.notificationPinned.set(true);
+    this.notificationMenuOpen.set(true);
+    this.loadNotifications();
   }
 
-  closeProfileMenu(): void {
-    this.profileMenuOpen.set(false);
+  openNotifications(): void {
+    if (this.notificationCloseTimer) {
+      clearTimeout(this.notificationCloseTimer);
+      this.notificationCloseTimer = undefined;
+    }
+    this.notificationMenuOpen.set(true);
+  }
+
+  closeNotifications(): void {
+    if (this.notificationCloseTimer) clearTimeout(this.notificationCloseTimer);
+    this.notificationCloseTimer = setTimeout(() => {
+      if (!this.notificationPinned()) this.notificationMenuOpen.set(false);
+      this.notificationCloseTimer = undefined;
+    }, 350);
+  }
+
+  keepNotificationsOpen(): void {
+    if (this.notificationCloseTimer) {
+      clearTimeout(this.notificationCloseTimer);
+      this.notificationCloseTimer = undefined;
+    }
+  }
+
+  loadNotifications(): void {
+    this.social.notifications().subscribe({
+      next: (notifications) => this.notifications.set(notifications),
+      error: () => this.notifications.set([]),
+    });
+    this.social.unreadCount().subscribe({
+      next: (result) => this.unreadCount.set(result.count),
+      error: () => this.unreadCount.set(0),
+    });
+  }
+
+  acceptNotification(notification: SocialNotification): void {
+    if (!notification.actor) return;
+    this.social.acceptRequest(notification.actor.id).subscribe({
+      next: () => {
+        this.notifications.update((items) => items.filter((item) => item.id !== notification.id));
+        this.unreadCount.update((count) => Math.max(0, count - (notification.read ? 0 : 1)));
+        this.loadNotifications();
+      },
+    });
+  }
+
+  refuseNotification(notification: SocialNotification): void {
+    this.social.refuseRequest(notification.resourceId).subscribe({
+      next: () => {
+        this.notifications.update((items) => items.filter((item) => item.id !== notification.id));
+        this.unreadCount.update((count) => Math.max(0, count - (notification.read ? 0 : 1)));
+      },
+    });
+  }
+
+  markNotificationRead(notification: SocialNotification): void {
+    if (notification.read) return;
+    this.social.markNotificationRead(notification.id).subscribe({
+      next: () => {
+        this.notifications.update((items) =>
+          items.map((item) => item.id === notification.id ? { ...item, read: true } : item),
+        );
+        this.unreadCount.update((count) => Math.max(0, count - 1));
+      },
+    });
   }
 
   animatePage(): void {

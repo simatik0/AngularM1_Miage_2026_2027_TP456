@@ -1,0 +1,64 @@
+<section class="social-page">
+  <p class="eyebrow">COMMUNAUTÉ</p>
+  <h1>Mes amis<span class="heading-period">.</span></h1>
+
+  @if (message()) { <p role="status">{{ message() }}</p> }
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  <section>
+    <h2>Rechercher des utilisateurs</h2>
+    <form (submit)="$event.preventDefault(); searchUsers()">
+      <input type="search" [(ngModel)]="userQuery" name="userQuery" placeholder="Nom ou email" />
+      <button type="submit">Rechercher</button>
+    </form>
+    @for (user of users(); track user.id) {
+      <article>
+        <strong><a [routerLink]="['/profile', user.id]">{{ user.name }}</a></strong>
+        @if (user.profileVisibility === 'public') { <small>Profil public</small> }
+        @else { <small>Profil privé</small> }
+        <button type="button" (click)="sendRequest(user)">Ajouter</button>
+        <button type="button" (click)="block(user)">Bloquer</button>
+      </article>
+    }
+  </section>
+
+  <section>
+    <h2>Demandes reçues</h2>
+    @for (request of requests(); track request.id) {
+      <article>
+        <strong>{{ request.requester.name }}</strong>
+        <button type="button" (click)="accept(request)">Accepter</button>
+      </article>
+    } @empty {
+      <p>Aucune demande en attente.</p>
+    }
+  </section>
+
+  <section>
+    <h2>Mes amis</h2>
+    @for (friend of friends(); track friend.id) {
+      <article>
+        <strong>{{ friend.name }}</strong>
+        <button type="button" (click)="removeFriend(friend)">Retirer</button>
+        <button type="button" (click)="block(friend)">Bloquer</button>
+      </article>
+    } @empty {
+      <p>Aucun ami pour le moment.</p>
+    }
+  </section>
+
+  <section>
+    <h2>Recherche globale de morceaux</h2>
+    <form (submit)="$event.preventDefault(); searchTracks()">
+      <input type="search" [(ngModel)]="trackQuery" name="trackQuery"
+        placeholder="Titre, genre, tonalité ou BPM" />
+      <button type="submit">Rechercher</button>
+    </form>
+    @for (track of tracks(); track track.id) {
+      <article>
+        <strong>{{ track.title }}</strong>
+        <small>{{ track.genre || 'Genre inconnu' }} · {{ track.key || 'Tonalité inconnue' }}</small>
+      </article>
+    }
+  </section>
+</section>

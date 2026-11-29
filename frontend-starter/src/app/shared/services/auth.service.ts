@@ -60,9 +60,9 @@ export class AuthService {
       .pipe(tap((user) => this.currentUser.set(user)));
   }
 
-  updateProfile(name: string, bio: string) {
+  updateProfile(name: string, bio: string, profileVisibility: 'public' | 'private' = 'private') {
     return this.http
-      .put<User>('/api/users/me/profile', { name, bio })
+      .put<User>('/api/users/me/profile', { name, bio, profileVisibility })
       .pipe(tap((user) => this.currentUser.set(user)));
   }
 

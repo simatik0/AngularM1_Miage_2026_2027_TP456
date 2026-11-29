@@ -1,58 +1,138 @@
-<section class="card profile-card">
-  <p class="eyebrow">VOTRE COMPTE</p>
-  <h1>Mon profil<span class="heading-period">.</span></h1>
-  <p class="auth-intro">Gérez les informations de votre espace personnel.</p>
-  <button class="button--refresh profile-refresh" type="button" (click)="load()">↻ Actualiser mon profil</button>
-  @if (auth.currentUser(); as user) {
-    <div class="profile-summary">
-      <div class="profile-avatar">
-        @if (auth.avatarUrl(); as avatar) {
-          <img [src]="avatar" alt="Photo de profil" />
-        } @else {
-          <span aria-hidden="true">♪</span>
+<section class="instagram-profile">
+  @if (viewedUser(); as user) {
+    <header class="profile-header">
+      <div class="profile-avatar-wrap">
+        <button class="profile-avatar-button" type="button"
+          [attr.aria-label]="isOwnProfile() ? 'Options de la photo de profil' : 'Afficher la photo de profil'"
+          (click)="openAvatarMenu()">
+          @if (isOwnProfile() && auth.avatarUrl(); as avatar) {
+            <img [src]="avatar" alt="Photo de profil" />
+          } @else if (!isOwnProfile() && publicAvatarUrl(); as avatar) {
+            <img [src]="avatar" alt="Photo de profil" />
+          } @else {
+            <span aria-hidden="true">{{ user.name.charAt(0).toUpperCase() }}</span>
+          }
+        </button>
+        @if (isOwnProfile() && avatarMenuOpen()) {
+          <div class="avatar-menu" role="menu">
+            <button type="button" role="menuitem" (click)="openAvatarPreview()">Voir la photo en grand</button>
+            <button type="button" role="menuitem" (click)="triggerAvatarChange()">Changer la photo</button>
+            @if (user.hasProfileImage) {
+              <button class="avatar-menu-danger" type="button" role="menuitem"
+                [disabled]="imageSaving()" (click)="removeImage()">Retirer la photo</button>
+            }
+          </div>
         }
       </div>
-      <div><b>{{ user.name }}</b><span>{{ user.email }}</span><small>Membre depuis {{ user.createdAt.slice(0, 10) }}</small></div>
+
+      <div class="profile-info">
+        <div class="profile-name-row">
+          <h1>{{ user.name }}</h1>
+          @if (isOwnProfile()) {
+            <button class="settings-button" type="button" (click)="openSettings()"
+              aria-label="Paramètres du compte">⚙</button>
+          }
+        </div>
+        <div class="profile-stats" aria-label="Statistiques du profil">
+          <div><strong>{{ tracks().length }}</strong><span>morceaux</span></div>
+          <div><strong>0</strong><span>amis</span></div>
+          <div><strong>0</strong><span>écoutes</span></div>
+        </div>
+        @if (user.profileVisibility === 'public' || isOwnProfile()) {
+          @if (user.bio) { <p class="profile-bio">{{ user.bio }}</p> }
+          @else { <p class="profile-bio profile-bio-empty">Aucune biographie pour le moment.</p> }
+        } @else {
+          <p class="profile-bio profile-bio-private">Biographie visible uniquement pour les amis.</p>
+        }
+        <small class="profile-member">Membre depuis {{ user.createdAt.slice(0, 10) }}</small>
+      </div>
+    </header>
+
+    <div class="profile-tabs">
+      <span aria-current="page">♫ Morceaux</span>
     </div>
-    <section class="avatar-editor">
-      <label for="profile-image">Photo de profil</label>
-      <input #imageInput id="profile-image" type="file" accept="image/jpeg,image/png,image/webp"
-        [disabled]="imageSaving()" (change)="chooseImage($event)" />
-      <small>JPG, PNG ou WebP · 2 Mo maximum. L’image est conservée dans votre base de données.</small>
-      @if (user.hasProfileImage) {
-        <button class="button--refresh" type="button" [disabled]="imageSaving()" (click)="removeImage()">Supprimer la photo</button>
-      }
-      @if (imageError()) {
-        <p class="error" role="alert">{{ imageError() }}</p>
+    @if (tracks().length) {
+      <div class="track-grid">
+        @for (track of tracks(); track track.id) {
+          <article class="track-grid-item" [attr.aria-label]="track.title">
+            <div class="vinyl-cover" aria-hidden="true">
+              <span>{{ track.title.charAt(0).toUpperCase() }}</span>
+            </div>
+            <div class="track-grid-overlay">
+              <strong>{{ track.title }}</strong>
+              <small>{{ track.genre || 'Musique' }}</small>
+            </div>
+          </article>
+        }
+      </div>
+    } @else {
+      <p class="profile-empty">Aucun morceau visible pour le moment.</p>
+    }
+  }
+
+  <input #imageInput class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp"
+    [disabled]="imageSaving()" (change)="chooseImage($event)" />
+  @if (imageError()) { <p class="error" role="alert">{{ imageError() }}</p> }
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+</section>
+
+@if (avatarPreviewOpen()) {
+  <div class="profile-modal-backdrop" role="presentation" (click)="closeAvatarPreview()">
+    <section class="avatar-preview-modal" role="dialog" aria-modal="true" aria-label="Photo de profil"
+      (click)="$event.stopPropagation()">
+      <button class="profile-modal-close" type="button" aria-label="Fermer" (click)="closeAvatarPreview()">×</button>
+      @if (isOwnProfile() && auth.avatarUrl(); as avatar) {
+        <img [src]="avatar" alt="Photo de profil agrandie" />
+      } @else if (!isOwnProfile() && publicAvatarUrl(); as avatar) {
+        <img [src]="avatar" alt="Photo de profil agrandie" />
+      } @else {
+        <span class="avatar-preview-placeholder" aria-hidden="true">
+          {{ viewedUser()?.name?.charAt(0)?.toUpperCase() || '♪' }}
+        </span>
       }
     </section>
-    <form [formGroup]="form" (ngSubmit)="save()">
-      <label>Nouveau nom<input formControlName="name" /></label>
-      @if (form.controls.name.touched && form.controls.name.invalid) {
-        <p class="error">
-          @if (form.controls.name.hasError('required')) {
-            Le nom est obligatoire.
-          } @else if (form.controls.name.hasError('trimmedMinlength')) {
-            Le nom doit contenir au moins 2 caractères après suppression des espaces inutiles.
-          }
-          <label for="profile-bio">Biographie</label>
-          <textarea id="profile-bio" formControlName="bio" rows="4" maxlength="500"
-            placeholder="Quelques mots sur vous et votre pratique musicale…"></textarea>
-          <small>{{ form.controls.bio.value.length }} / 500 caractères</small>
-          @if (form.controls.bio.touched && form.controls.bio.hasError('maxlength')) {
-            <p class="error">La biographie ne peut pas dépasser 500 caractères.</p>
-          }
-        </p>
-      }
-      <button class="button--wide" type="submit" [disabled]="saving()">
-        {{ saving() ? 'Enregistrement...' : 'Enregistrer' }}
-      </button>
-    </form>
-  }
-  @if (success()) {
-    <p role="status">{{ success() }}</p>
-  }
-  @if (error()) {
-    <p class="error" role="alert">{{ error() }}</p>
-  }
-</section>
+  </div>
+}
+
+@if (isOwnProfile() && settingsOpen()) {
+  <div class="profile-modal-backdrop" role="presentation" (click)="closeSettings()">
+    <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title"
+      (click)="$event.stopPropagation()">
+      <button class="profile-modal-close" type="button" aria-label="Fermer" (click)="closeSettings()">×</button>
+      <p class="eyebrow">COMPTE</p>
+      <h2 id="settings-title">Paramètres<span class="heading-period">.</span></h2>
+
+      <form [formGroup]="form" (ngSubmit)="save(); closeSettings()">
+        <label>Nom<input formControlName="name" /></label>
+        <label for="profile-bio">Biographie</label>
+        <textarea id="profile-bio" formControlName="bio" rows="4" maxlength="500"
+          placeholder="Quelques mots sur vous et votre pratique musicale…"></textarea>
+        <small>{{ form.controls.bio.value.length }} / 500 caractères</small>
+        <label for="settings-profile-visibility">Visibilité du profil</label>
+        <select id="settings-profile-visibility" formControlName="profileVisibility">
+          <option value="private">Privé — nom et photo visibles uniquement</option>
+          <option value="public">Public — biographie et morceaux publics visibles</option>
+        </select>
+        <button class="button--wide" type="submit" [disabled]="saving()">
+          {{ saving() ? 'Enregistrement...' : 'Enregistrer les paramètres' }}
+        </button>
+      </form>
+
+      @if (success()) { <p class="success" role="status">{{ success() }}</p> }
+
+      <section class="blocked-section">
+        <h3>Utilisateurs bloqués</h3>
+        @for (blocked of blockedUsers(); track blocked.id) {
+          <div class="blocked-row">
+            <strong>{{ blocked.name }}</strong>
+            <button type="button" (click)="unblock(blocked.id)">Débloquer</button>
+          </div>
+        } @empty {
+          <p>Personne n’est bloqué.</p>
+        }
+      </section>
+
+      <button class="button--logout settings-logout" type="button" (click)="logout()">Se déconnecter</button>
+    </section>
+  </div>
+}

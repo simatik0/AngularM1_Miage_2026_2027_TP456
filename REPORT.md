@@ -63,3 +63,46 @@ avant leur implémentation.
 - Prévisualisation navigateur : pages de connexion, inscription, bibliothèque
   et playlists consultées ; largeur mobile sans débordement horizontal ;
   bascule des thèmes clair et sombre vérifiée.
+
+## Jalons sociaux initiés
+
+Le premier jalon social a été commencé autour de la confidentialité et des
+relations entre membres.
+
+- ajout de la visibilité `public` ou `private` au profil ;
+- ajout des visibilités `public`, `friends` et `private` aux morceaux ;
+- nouveaux modèles MongoDB pour les demandes d'amitié et les blocages ;
+- routes d'envoi, d'acceptation, de suppression et de blocage ;
+- recherche globale de membres ;
+- recherche globale de morceaux publics, amis ou partagés ;
+- interface Communauté pour rechercher les membres, accepter les demandes,
+  retirer un ami ou bloquer un utilisateur ;
+- sélecteur de visibilité dans le formulaire du profil ;
+- sélecteur de visibilité lors de l'import et dans les métadonnées ;
+- partage privé et révocation définis côté API ;
+- consultation des utilisateurs autorisés sur une piste ;
+- vérification de la visibilité avant l'envoi du fichier audio.
+
+Les suggestions automatiques, l'activité des amis, les capsules sonores et
+les salles d'écoute restent prévues dans les jalons suivants.
+
+## Vérifications sociales
+
+- `npm test` dans `backend` : 19 tests réussis ;
+- `npm test` dans `frontend-starter` : 46 tests réussis ;
+- `npm run build` dans `frontend-starter` : compilation réussie ;
+- contrat HTTP complété dans `API_CONTRACT.md`;
+- feuille de route mise à jour dans `ROADMAP.md`.
+
+## Interface sociale enrichie
+
+- cloche de notifications compacte avec compteur, liste déroulante et défilement ;
+- demandes d'amitié acceptables ou refusables directement depuis la cloche ;
+- notifications lors de la publication publique ou réservée aux amis ;
+- mode sombre avec fond brun très foncé conservant le header et les cartes existants ;
+- profil inspiré d'Instagram avec grille des morceaux ;
+- menu photo de profil avec aperçu agrandi, changement et suppression ;
+- paramètres du profil accessibles depuis un engrenage ;
+- paramètres incluant confidentialité, modification du profil, utilisateurs bloqués
+  et déconnexion ;
+- route de profil individuel `/profile/:id`.

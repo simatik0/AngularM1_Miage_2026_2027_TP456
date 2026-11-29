@@ -11,6 +11,8 @@ import { User } from "../src/models/User.js";
 import { Track } from "../src/models/Track.js";
 import { Playlist } from "../src/models/Playlist.js";
 import { RevokedToken } from "../src/models/RevokedToken.js";
+import { Friendship } from "../src/models/Friendship.js";
+import { Block } from "../src/models/Block.js";
 
 let server, base;
 
@@ -52,6 +54,10 @@ test("schémas Mongoose et relation", async () => {
   assert.equal(Track.schema.path("bpm").options.max, 300);
   assert.equal(Track.schema.path("ownerId").options.ref, "User");
   assert.equal(Playlist.schema.path("ownerId").options.ref, "User");
+  assert.equal(t.visibility, "private");
+  assert.deepEqual(t.sharedWith, []);
+  assert.equal(Friendship.schema.path("status").options.default, "pending");
+  assert.equal(Block.schema.path("blockerId").options.ref, "User");
 
   const playlist = new Playlist({
     ownerId: t.ownerId,

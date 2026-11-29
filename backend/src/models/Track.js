@@ -31,6 +31,17 @@ const schema = new mongoose.Schema(
     tuning: { type: String, trim: true, maxlength: 32, default: "" },
     genre: { type: String, trim: true, maxlength: 40, default: "" },
     level: { type: String, enum: ["debutant", "intermediaire", "avance", ""], default: "" },
+    visibility: {
+      type: String,
+      enum: ["public", "friends", "private"],
+      default: "private",
+      index: true,
+    },
+    sharedWith: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      index: true,
+    }],
   },
   { timestamps: true },
 );
@@ -57,6 +68,8 @@ schema.methods.toPublic = function () {
     genre: this.genre || "",
     level: this.level || "",
     waveform: this.waveform || [],
+    visibility: this.visibility || "private",
+    sharedWith: (this.sharedWith || []).map(String),
     createdAt: this.createdAt,
   };
 };

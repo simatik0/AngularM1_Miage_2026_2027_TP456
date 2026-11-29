@@ -17,6 +17,7 @@ type TrackMetadataControls = {
   tuning: FormControl<string>;
   genre: FormControl<string>;
   level: FormControl<Track['level']>;
+  visibility: FormControl<'public' | 'friends' | 'private'>;
 };
 
 @Component({
@@ -94,6 +95,7 @@ export class TracksPageComponent {
     tuning: new FormControl('', { nonNullable: true }),
     genre: new FormControl('', { nonNullable: true }),
     level: new FormControl<Track['level']>('', { nonNullable: true }),
+    visibility: new FormControl<'public' | 'friends' | 'private'>('private', { nonNullable: true }),
   });
   readonly visibleTracks = computed(() => {
     const query = this.searchQuery().trim().toLocaleLowerCase();
@@ -135,6 +137,7 @@ export class TracksPageComponent {
   );
   readonly form = new FormGroup({
     title: new FormControl('', { nonNullable: true }),
+    visibility: new FormControl<'public' | 'friends' | 'private'>('private', { nonNullable: true }),
   });
   readonly title = this.form.controls.title;
   readonly file = signal<File | null>(null);
@@ -212,7 +215,7 @@ export class TracksPageComponent {
 
     this.analysisStatus.set('Analyse terminée, envoi du morceau…');
     this.uploadProgress.set(0);
-    this.service.upload(file, title, analysis).pipe(
+    this.service.upload(file, title, analysis, this.form.controls.visibility.value).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => {
         this.uploading.set(false);
@@ -476,6 +479,7 @@ export class TracksPageComponent {
       tuning: track.tuning,
       genre: track.genre,
       level: track.level,
+      visibility: track.visibility || 'private',
     });
   }
 
@@ -536,13 +540,14 @@ export class TracksPageComponent {
   private metadataFromForm(
     form: FormGroup<TrackMetadataControls>,
   ): TrackMetadata {
-    const { bpm, key, tuning, genre, level } = form.controls;
+    const { bpm, key, tuning, genre, level, visibility } = form.controls;
     return {
       bpm: bpm.value,
       key: key.value.trim(),
       tuning: tuning.value.trim(),
       genre: genre.value.trim(),
       level: level.value,
+      visibility: visibility.value,
     };
   }
 

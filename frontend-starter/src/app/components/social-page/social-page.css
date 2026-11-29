@@ -1,0 +1,31 @@
+.social-page {
+  width: min(980px, calc(100% - 32px));
+  margin: 32px auto;
+}
+
+.social-page section {
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid #d8c7aa;
+  border-radius: 14px;
+}
+
+.social-page form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.social-page input {
+  flex: 1;
+  min-width: 0;
+}
+
+.social-page article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid #e6dcc8;
+}

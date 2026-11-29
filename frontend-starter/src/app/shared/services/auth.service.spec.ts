@@ -60,7 +60,11 @@ describe('Authentification (API simulée)', () => {
     auth.updateProfile('Alice', 'Je joue du blues.').subscribe();
     const request = http.expectOne('/api/users/me/profile');
     expect(request.request.method).toBe('PUT');
-    expect(request.request.body).toEqual({ name: 'Alice', bio: 'Je joue du blues.' });
+    expect(request.request.body).toEqual({
+      name: 'Alice',
+      bio: 'Je joue du blues.',
+      profileVisibility: 'private',
+    });
     request.flush({ ...user, bio: 'Je joue du blues.' });
     expect(auth.currentUser()?.bio).toBe('Je joue du blues.');
   });

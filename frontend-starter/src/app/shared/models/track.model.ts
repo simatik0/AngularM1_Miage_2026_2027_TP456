@@ -12,8 +12,10 @@ export interface Track {
   genre: string;
   level: '' | 'debutant' | 'intermediaire' | 'avance';
   waveform: number[];
+  visibility?: 'public' | 'friends' | 'private';
+  sharedWith?: string[];
   favoritedAt?: string;
 }
 
-export type TrackMetadata = Pick<Track, 'bpm' | 'key' | 'tuning' | 'genre' | 'level'>;
+export type TrackMetadata = Pick<Track, 'bpm' | 'key' | 'tuning' | 'genre' | 'level' | 'visibility'>;
 export type TrackAnalysis = Pick<Track, 'bpm' | 'key' | 'waveform'>;
