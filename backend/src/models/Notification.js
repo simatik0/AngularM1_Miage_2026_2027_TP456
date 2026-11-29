@@ -15,7 +15,7 @@ const schema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["friend_request", "track_published"],
+      enum: ["friend_request", "new_follower", "track_published", "track_favorited"],
       required: true,
       index: true,
     },

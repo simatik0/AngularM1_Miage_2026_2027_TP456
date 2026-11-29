@@ -2,9 +2,10 @@
 export interface User {
   id: string;
   name: string;
-  email: string;
+  email?: string;
   bio: string;
   hasProfileImage: boolean;
   profileVisibility: 'public' | 'private';
+  followStatus?: 'self' | 'none' | 'pending' | 'accepted';
   createdAt: string;
 }

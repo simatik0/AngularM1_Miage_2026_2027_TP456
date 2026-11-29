@@ -11,6 +11,7 @@ import { User } from "./models/User.js";
 import { Track } from "./models/Track.js";
 import { Playlist } from "./models/Playlist.js";
 import { Favorite } from "./models/Favorite.js";
+import { LibraryEntry } from "./models/LibraryEntry.js";
 import { RevokedToken } from "./models/RevokedToken.js";
 import { Friendship } from "./models/Friendship.js";
 import { Block } from "./models/Block.js";
@@ -238,48 +239,35 @@ export function createApp() {
   // Il est placé avant les routes pour que toutes les requêtes JSON soient traitées.
   app.use(express.json());
 
-  async function areFriends(firstId, secondId) {
-    if (!firstId || !secondId || String(firstId) === String(secondId)) return false;
-    try {
-      return Boolean(await Friendship.exists({
-        status: "accepted",
-        $or: [
-          { requesterId: firstId, recipientId: secondId },
-          { requesterId: secondId, recipientId: firstId },
-        ],
-      }));
-    } catch {
-      return false;
-    }
+  async function isFollowing(followerId, followeeId) {
+    if (!followerId || !followeeId || String(followerId) === String(followeeId)) return false;
+    return Boolean(await Friendship.exists({
+      requesterId: followerId,
+      recipientId: followeeId,
+      status: "accepted",
+    }));
   }
 
   async function isBlockedByAnyone(firstId, secondId) {
     if (!firstId || !secondId) return false;
-    try {
-      return Boolean(await Block.exists({
-        $or: [
-          { blockerId: firstId, blockedId: secondId },
-          { blockerId: secondId, blockedId: firstId },
-        ],
-      }));
-    } catch {
-      return false;
-    }
+    return Boolean(await Block.exists({
+      $or: [
+        { blockerId: firstId, blockedId: secondId },
+        { blockerId: secondId, blockedId: firstId },
+      ],
+    }));
   }
 
   async function canReadTrack(track, userId) {
     if (!track) return false;
     if (String(track.ownerId) === String(userId)) return true;
     if (await isBlockedByAnyone(track.ownerId, userId)) return false;
+    const owner = await User.findById(track.ownerId).select("profileVisibility");
+    const ownerIsPrivate = owner?.profileVisibility !== "public";
+    const followsOwner = await isFollowing(userId, track.ownerId);
+    if (ownerIsPrivate && !followsOwner) return false;
     if (track.visibility === "public") return true;
-    if (track.visibility === "friends") return areFriends(track.ownerId, userId);
-    if (!track.visibility) {
-      try {
-        return Boolean(await Favorite.exists({ trackId: track._id, userId }));
-      } catch {
-        return false;
-      }
-    }
+    if (track.visibility === "friends") return followsOwner;
     return (track.sharedWith || []).some((id) => String(id) === String(userId));
   }
 
@@ -468,7 +456,7 @@ export function createApp() {
       if (!user?.profileImage || !user.profileImageMimeType) {
         return res.status(404).json({ message: "Aucune photo de profil" });
       }
-      res.type(user.profileImageMimeType).set("Cache-Control", "private, max-age=3600");
+      res.type(user.profileImageMimeType).set("Cache-Control", "no-store");
       return res.send(user.profileImage);
     } catch (error) {
       console.error("[user] Erreur de lecture de la photo de profil", error);
@@ -503,7 +491,7 @@ export function createApp() {
       if (!user?.profileImage || !user.profileImageMimeType) {
         return res.status(404).json({ message: "Aucune photo de profil" });
       }
-      res.type(user.profileImageMimeType).set("Cache-Control", "private, max-age=3600");
+      res.type(user.profileImageMimeType).set("Cache-Control", "no-store");
       return res.send(user.profileImage);
     } catch (error) {
       console.error("[user] Erreur de lecture de la photo publique", error);
@@ -536,36 +524,24 @@ export function createApp() {
         ],
       }).limit(20).lean();
 
-      const friendships = await Friendship.find({
-        status: "accepted",
-        $or: [{ requesterId: req.auth.sub }, { recipientId: req.auth.sub }],
+      const relationships = await Friendship.find({
+        requesterId: req.auth.sub,
+        recipientId: { $in: users.map((user) => user._id) },
       }).lean();
-      const friendIds = new Set(friendships.map((relation) =>
-        String(relation.requesterId) === String(req.auth.sub)
-          ? String(relation.recipientId)
-          : String(relation.requesterId),
-      ));
+      const relationshipByUser = new Map(relationships.map((relation) => [
+        String(relation.recipientId),
+        relation.status,
+      ]));
 
       res.json(users.map((user) => {
-        const publicProfile = user.profileVisibility === "public";
-        const friendProfile = friendIds.has(String(user._id));
-        if (publicProfile || friendProfile) return {
+        return {
           id: String(user._id),
           name: user.name,
-          email: user.email,
           bio: user.bio || "",
           hasProfileImage: Boolean(user.hasProfileImage),
           profileVisibility: user.profileVisibility || "private",
           createdAt: user.createdAt,
-        };
-        return {
-          id: String(user._id),
-          name: user.name,
-          email: "",
-          bio: "",
-          hasProfileImage: Boolean(user.hasProfileImage),
-          profileVisibility: "private",
-          createdAt: user.createdAt,
+          followStatus: relationshipByUser.get(String(user._id)) || "none",
         };
       }));
     } catch (error) {
@@ -585,36 +561,96 @@ export function createApp() {
       const user = await User.findById(req.params.id);
       if (!user) return res.status(404).json({ message: "Utilisateur inconnu" });
 
-      const friend = await areFriends(req.auth.sub, req.params.id);
-      const canSeeFullProfile =
-        String(req.auth.sub) === String(req.params.id) ||
-        user.profileVisibility === "public" ||
-        friend;
-
-      if (!canSeeFullProfile) {
-        return res.json({
-          id: user.id,
-          name: user.name,
-          email: "",
-          bio: "",
-          hasProfileImage: user.hasProfileImage,
-          profileVisibility: "private",
-          createdAt: user.createdAt,
-        });
-      }
-
-      const publicData = user.toPublic();
       const ownProfile = String(req.auth.sub) === String(req.params.id);
+      const following = ownProfile ? false : await isFollowing(req.auth.sub, req.params.id);
+      const outgoingRelationship = ownProfile ? null : await Friendship.findOne({
+        requesterId: req.auth.sub,
+        recipientId: req.params.id,
+      }).lean();
+      const publicData = user.toPublic();
+      delete publicData.email;
       const visibilityFilter = ownProfile
         ? {}
-        : { visibility: friend ? { $in: ["public", "friends"] } : "public" };
-      const tracks = await Track.find({
+        : user.profileVisibility === "private" && !following
+          ? { _id: { $exists: false } }
+          : {
+            $or: [
+              { visibility: "public" },
+              ...(following ? [{ visibility: "friends" }] : []),
+              { sharedWith: req.auth.sub },
+            ],
+          };
+      const profileTracks = await Track.find({
         ownerId: user._id,
         ...visibilityFilter,
       }).sort({ createdAt: -1 }).select("-storedName").lean();
+      const tracks = [];
+      for (const track of profileTracks) {
+        if (ownProfile || await canReadTrack(track, req.auth.sub)) tracks.push(track);
+      }
+      const favorites = await Favorite.find({
+        userId: user._id,
+        ...(ownProfile
+          ? {}
+          : user.profileVisibility === "private" && !following
+            ? { _id: { $exists: false } }
+            : { visibility: "public" }),
+      }).populate("trackId").lean();
+      const visibleFavorites = [];
+      for (const favorite of favorites) {
+        const track = favorite.trackId;
+        if (!track || (!ownProfile && !(await canReadTrack(track, req.auth.sub)))) continue;
+        visibleFavorites.push({
+          id: String(track._id),
+          ownerId: String(track.ownerId),
+          isOwnedByViewer: String(track.ownerId) === String(req.auth.sub),
+          title: track.title,
+          originalName: track.originalName,
+          mimeType: track.mimeType,
+          size: track.size,
+          bpm: track.bpm ?? null,
+          key: track.key || "",
+          tuning: track.tuning || "",
+          genre: track.genre || "",
+          level: track.level || "",
+          waveform: track.waveform || [],
+          visibility: track.visibility || "private",
+          favoriteVisibility: favorite.visibility || "private",
+          inLibrary: false,
+          createdAt: track.createdAt,
+          favoritedAt: favorite.createdAt,
+        });
+      }
+      const visibleTrackIds = [...new Set([
+        ...tracks.map((track) => String(track._id)),
+        ...visibleFavorites.map((track) => track.id),
+      ])];
+      const libraryEntries = visibleTrackIds.length
+        ? await LibraryEntry.find({
+          userId: req.auth.sub,
+          trackId: { $in: visibleTrackIds },
+        }).select("trackId -_id").lean()
+        : [];
+      const libraryTrackIds = new Set(libraryEntries.map((entry) => String(entry.trackId)));
+      const [followersCount, followingCount] = await Promise.all([
+        Friendship.countDocuments({ recipientId: user._id, status: "accepted" }),
+        Friendship.countDocuments({ requesterId: user._id, status: "accepted" }),
+      ]);
+      publicData.favorites = visibleFavorites.map((track) => ({
+        ...track,
+        inLibrary: track.isOwnedByViewer || libraryTrackIds.has(track.id),
+      }));
+      publicData.followersCount = followersCount;
+      publicData.followingCount = followingCount;
+      publicData.followStatus = ownProfile
+        ? "self"
+        : outgoingRelationship?.status || "none";
       publicData.tracks = tracks.map((track) => ({
         ...track,
         id: String(track._id),
+        ownerId: String(track.ownerId),
+        isOwnedByViewer: ownProfile,
+        inLibrary: ownProfile || libraryTrackIds.has(String(track._id)),
         bpm: track.bpm ?? null,
         key: track.key || "",
         tuning: track.tuning || "",
@@ -625,7 +661,6 @@ export function createApp() {
         sharedWith: undefined,
         _id: undefined,
       }));
-      publicData.friendStatus = friend ? "friends" : "none";
       return res.json(publicData);
     } catch (error) {
       console.error("[users] Erreur de profil public", error);
@@ -636,19 +671,14 @@ export function createApp() {
   app.get("/api/friends", auth, async (req, res, next) => {
     try {
       const friendships = await Friendship.find({
+        requesterId: req.auth.sub,
         status: "accepted",
-        $or: [{ requesterId: req.auth.sub }, { recipientId: req.auth.sub }],
       }).lean();
-      const ids = friendships.map((relation) =>
-        String(relation.requesterId) === String(req.auth.sub)
-          ? relation.recipientId
-          : relation.requesterId,
-      );
+      const ids = friendships.map((relation) => relation.recipientId);
       const users = await User.find({ _id: { $in: ids } }).lean();
       res.json(users.map((user) => ({
         id: String(user._id),
         name: user.name,
-        email: user.email,
         bio: user.bio || "",
         hasProfileImage: Boolean(user.hasProfileImage),
         profileVisibility: user.profileVisibility || "private",
@@ -656,6 +686,29 @@ export function createApp() {
       })));
     } catch (error) {
       console.error("[friends] Erreur de liste", error);
+      next(error);
+    }
+  });
+
+  app.get("/api/followers", auth, async (req, res, next) => {
+    try {
+      const relations = await Friendship.find({
+        recipientId: req.auth.sub,
+        status: "accepted",
+      }).lean();
+      const users = await User.find({
+        _id: { $in: relations.map((relation) => relation.requesterId) },
+      }).lean();
+      res.json(users.map((user) => ({
+        id: String(user._id),
+        name: user.name,
+        bio: user.bio || "",
+        hasProfileImage: Boolean(user.hasProfileImage),
+        profileVisibility: user.profileVisibility || "private",
+        createdAt: user.createdAt,
+      })));
+    } catch (error) {
+      console.error("[followers] Erreur de liste", error);
       next(error);
     }
   });
@@ -777,30 +830,33 @@ export function createApp() {
       }
 
       const existing = await Friendship.findOne({
-        $or: [
-          { requesterId: req.auth.sub, recipientId: targetId },
-          { requesterId: targetId, recipientId: req.auth.sub },
-        ],
+        requesterId: req.auth.sub,
+        recipientId: targetId,
       });
       if (existing) {
         return res.status(409).json({
           message: existing.status === "accepted"
-            ? "Vous êtes déjà amis"
-            : "Une demande d’amitié existe déjà",
+            ? "Vous suivez déjà ce profil"
+            : "Votre demande est déjà en attente",
         });
       }
 
+      const target = await User.findById(targetId).select("profileVisibility");
+      if (!target) return res.status(404).json({ message: "Utilisateur inconnu" });
+      const status = target.profileVisibility === "public" ? "accepted" : "pending";
       const relation = await Friendship.create({
         requesterId: req.auth.sub,
         recipientId: targetId,
-        status: "pending",
+        status,
       });
       await Notification.create({
         recipientId: targetId,
         actorId: req.auth.sub,
-        type: "friend_request",
+        type: status === "pending" ? "friend_request" : "new_follower",
         resourceId: relation.id,
-        message: "vous a envoyé une demande d’amitié",
+        message: status === "pending"
+          ? "a demandé à vous suivre"
+          : "a commencé à vous suivre",
       });
       res.status(201).json({
         id: relation.id,
@@ -822,12 +878,17 @@ export function createApp() {
         status: "pending",
       });
       if (!relation) return res.status(404).json({ message: "Demande introuvable" });
+      if (await isBlockedByAnyone(relation.requesterId, relation.recipientId)) {
+        return res.status(404).json({ message: "Demande introuvable" });
+      }
       relation.status = "accepted";
       await relation.save();
-      await Notification.updateMany(
-        { recipientId: req.auth.sub, actorId: req.params.userId, type: "friend_request" },
-        { $set: { read: true } },
-      );
+      await Notification.deleteMany({
+        recipientId: req.auth.sub,
+        actorId: req.params.userId,
+        type: "friend_request",
+        resourceId: relation.id,
+      });
       res.json({ status: "accepted" });
     } catch (error) {
       console.error("[friends] Erreur d’acceptation", error);
@@ -858,17 +919,15 @@ export function createApp() {
   app.delete("/api/friends/:userId", auth, async (req, res, next) => {
     try {
       const result = await Friendship.deleteOne({
-        $or: [
-          { requesterId: req.auth.sub, recipientId: req.params.userId },
-          { requesterId: req.params.userId, recipientId: req.auth.sub },
-        ],
+        requesterId: req.auth.sub,
+        recipientId: req.params.userId,
       });
       if (result.deletedCount === 0) {
-        return res.status(404).json({ message: "Relation introuvable" });
+        return res.status(404).json({ message: "Abonnement introuvable" });
       }
       res.status(204).end();
     } catch (error) {
-      console.error("[friends] Erreur de suppression", error);
+      console.error("[following] Erreur de désabonnement", error);
       next(error);
     }
   });
@@ -932,39 +991,39 @@ export function createApp() {
     }
   });
 
-  /** Retourne une page des pistes appartenant exclusivement à l'utilisateur. */
+  /** Retourne les pistes importées par l'utilisateur et celles ajoutées à sa bibliothèque. */
   app.get("/api/tracks", auth, async (req, res, next) => {
     try {
       const page = Math.max(1, Number(req.query.page) || 1);
       const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 5));
-      const filter = { ownerId: req.auth.sub };
 
       console.log(`[tracks] Lecture page=${page}, limit=${limit}, user=${req.auth.sub}`);
 
-      // La lecture des pistes et le comptage total sont parallélisés pour réduire la latence.
-      // on utilise Promise.all pour exécuter les deux opérations en parallèle. 
-      // Track.find() récupère les pistes de l'utilisateur avec pagination, 
-      // tandis que Track.countDocuments() compte le nombre total de pistes pour cet utilisateur.
-      // Promise.all attend que les deux opérations soient terminées avant de continuer et les résultats
-        // sont stockés dans les variables items et total.
-      const [items, total] = await Promise.all([
-        Track.find(filter)
-          .sort({ createdAt: -1 })
-          .skip((page - 1) * limit)
-          .limit(limit)
-          .select("-storedName")
-          .lean(),
-        Track.countDocuments(filter),
+      const [ownedTracks, libraryEntries] = await Promise.all([
+        Track.find({ ownerId: req.auth.sub }).select("-storedName").lean(),
+        LibraryEntry.find({ userId: req.auth.sub }).select("trackId -_id").lean(),
       ]);
-
-      // items.map(track) crée un nouveau tableau publicItems en transformant chaque piste pour inclure 
-      // uniquement les champs nécessaires à l'API.
-      // L'identifiant MongoDB (_id) est converti en chaîne de caractères (id) pour être plus lisible 
-      // côté frontend.
-      // Le champ _id (généré par MongoDB) est supprimé pour éviter de l'exposer dans la réponse JSON.
+      const ownedIds = new Set(ownedTracks.map((track) => String(track._id)));
+      const savedIds = libraryEntries
+        .map((entry) => String(entry.trackId))
+        .filter((trackId) => !ownedIds.has(trackId));
+      const savedTracks = savedIds.length
+        ? await Track.find({ _id: { $in: savedIds } }).select("-storedName").lean()
+        : [];
+      const readableSavedTracks = [];
+      for (const track of savedTracks) {
+        if (await canReadTrack(track, req.auth.sub)) readableSavedTracks.push(track);
+      }
+      const allTracks = [
+        ...ownedTracks.map((track) => ({ ...track, isOwnedByViewer: true, inLibrary: true })),
+        ...readableSavedTracks.map((track) => ({ ...track, isOwnedByViewer: false, inLibrary: true })),
+      ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      const total = allTracks.length;
+      const items = allTracks.slice((page - 1) * limit, page * limit);
       const publicItems = items.map((track) => ({
         ...track,
         id: String(track._id),
+        ownerId: String(track.ownerId),
         bpm: track.bpm ?? null,
         key: track.key || "",
         tuning: track.tuning || "",
@@ -985,9 +1044,44 @@ export function createApp() {
         total,
         pages: Math.max(1, Math.ceil(total / limit)),
       });
+
     } catch (error) {
       console.error("[tracks] Erreur de pagination", error);
       next(error);
+    }
+  });
+
+  app.post("/api/library/:trackId", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.trackId)) {
+        return res.status(400).json({ message: "Identifiant de piste invalide" });
+      }
+      const track = await Track.findById(req.params.trackId);
+      if (!track || !(await canReadTrack(track, req.auth.sub))) {
+        return res.status(404).json({ message: "Piste inconnue" });
+      }
+      const isOwnedByViewer = String(track.ownerId) === String(req.auth.sub);
+      if (!isOwnedByViewer) {
+        try {
+          await LibraryEntry.findOneAndUpdate(
+            { userId: req.auth.sub, trackId: track._id },
+            { $setOnInsert: { userId: req.auth.sub, trackId: track._id } },
+            { upsert: true, new: true, setDefaultsOnInsert: true },
+          );
+        } catch (error) {
+          if (error?.code !== 11000) throw error;
+          const entry = await LibraryEntry.exists({ userId: req.auth.sub, trackId: track._id });
+          if (!entry) throw error;
+        }
+      }
+      return res.json({
+        trackId: String(track._id),
+        inLibrary: true,
+        isOwnedByViewer,
+      });
+    } catch (error) {
+      console.error(`[library] Erreur d’ajout de la piste ${req.params.trackId}`, error);
+      return next(error);
     }
   });
 
@@ -1042,14 +1136,10 @@ export function createApp() {
 
         if (["public", "friends"].includes(track.visibility)) {
           const friendships = await Friendship.find({
+            recipientId: req.auth.sub,
             status: "accepted",
-            $or: [{ requesterId: req.auth.sub }, { recipientId: req.auth.sub }],
           }).lean();
-          const friendIds = friendships.map((relation) =>
-            String(relation.requesterId) === String(req.auth.sub)
-              ? relation.recipientId
-              : relation.requesterId,
-          );
+          const friendIds = friendships.map((relation) => relation.requesterId);
           if (friendIds.length) {
             await Notification.insertMany(friendIds.map((friendId) => ({
               recipientId: friendId,
@@ -1176,8 +1266,14 @@ export function createApp() {
       if (typeof trackId !== "string" || !["add", "remove"].includes(action)) {
         return res.status(400).json({ message: "Piste ou action invalide" });
       }
-      if (action === "add" && !(await Track.exists({ _id: trackId, ownerId: req.auth.sub }))) {
-        return res.status(404).json({ message: "Piste inconnue" });
+      if (!mongoose.isValidObjectId(trackId)) {
+        return res.status(400).json({ message: "Identifiant de piste invalide" });
+      }
+      if (action === "add") {
+        const track = await Track.findById(trackId);
+        if (!track || !(await canReadTrack(track, req.auth.sub))) {
+          return res.status(404).json({ message: "Piste inconnue" });
+        }
       }
       const update = action === "add"
         ? { $addToSet: { trackIds: trackId } }
@@ -1214,27 +1310,29 @@ export function createApp() {
         .populate("trackId")
         .lean();
 
-      const items = favorites
-        .filter((fav) => fav.trackId != null)
-        .map((fav) => {
-          const track = fav.trackId;
-          return {
-            id: String(track._id),
-            ownerId: String(track.ownerId),
-            title: track.title,
-            originalName: track.originalName,
-            mimeType: track.mimeType,
-            size: track.size,
-            bpm: track.bpm ?? null,
-            key: track.key || "",
-            tuning: track.tuning || "",
-            genre: track.genre || "",
-            level: track.level || "",
-            waveform: track.waveform || [],
-            createdAt: track.createdAt,
-            favoritedAt: fav.createdAt,
-          };
+      const items = [];
+      for (const fav of favorites) {
+        const track = fav.trackId;
+        if (!track || !(await canReadTrack(track, req.auth.sub))) continue;
+        items.push({
+          id: String(track._id),
+          ownerId: String(track.ownerId),
+          isOwnedByViewer: String(track.ownerId) === String(req.auth.sub),
+          title: track.title,
+          originalName: track.originalName,
+          mimeType: track.mimeType,
+          size: track.size,
+          bpm: track.bpm ?? null,
+          key: track.key || "",
+          tuning: track.tuning || "",
+          genre: track.genre || "",
+          level: track.level || "",
+          waveform: track.waveform || [],
+          createdAt: track.createdAt,
+          favoritedAt: fav.createdAt,
+          favoriteVisibility: fav.visibility || "private",
         });
+      }
 
       console.log(`[favorites] ${items.length} favori(s) retourné(s) pour ${req.auth.sub}`);
       return res.json(items);
@@ -1248,12 +1346,40 @@ export function createApp() {
   app.get("/api/favorites/ids", auth, async (req, res, next) => {
     try {
       const favorites = await Favorite.find({ userId: req.auth.sub })
-        .select("trackId -_id")
+        .populate("trackId")
         .lean();
-      return res.json(favorites.map((fav) => String(fav.trackId)));
+      const trackIds = [];
+      for (const favorite of favorites) {
+        if (favorite.trackId && await canReadTrack(favorite.trackId, req.auth.sub)) {
+          trackIds.push(String(favorite.trackId._id));
+        }
+      }
+      return res.json(trackIds);
     } catch (error) {
       console.error("[favorites] Erreur de lecture des IDs de favoris", error);
       return next(error);
+    }
+  });
+
+  app.put("/api/favorites/:trackId/visibility", auth, async (req, res, next) => {
+    try {
+      const { visibility } = req.body || {};
+      if (!mongoose.isValidObjectId(req.params.trackId)) {
+        return res.status(404).json({ message: "Favori introuvable" });
+      }
+      if (!["public", "private"].includes(visibility)) {
+        return res.status(400).json({ message: "Visibilité du favori invalide" });
+      }
+      const favorite = await Favorite.findOneAndUpdate(
+        { userId: req.auth.sub, trackId: req.params.trackId },
+        { $set: { visibility } },
+        { new: true, runValidators: true },
+      );
+      if (!favorite) return res.status(404).json({ message: "Favori introuvable" });
+      res.json(favorite.toPublic());
+    } catch (error) {
+      console.error("[favorites] Erreur de visibilité", error);
+      next(error);
     }
   });
 
@@ -1269,12 +1395,29 @@ export function createApp() {
       if (!track) {
         return res.status(404).json({ message: "Piste inconnue" });
       }
+      if (!(await canReadTrack(track, req.auth.sub))) {
+        return res.status(404).json({ message: "Piste inconnue" });
+      }
 
+      const alreadyFavorited = await Favorite.exists({
+        userId: req.auth.sub,
+        trackId,
+      });
       const favorite = await Favorite.findOneAndUpdate(
         { userId: req.auth.sub, trackId },
         { $setOnInsert: { userId: req.auth.sub, trackId } },
         { upsert: true, new: true, setDefaultsOnInsert: true },
       );
+
+      if (!alreadyFavorited && String(track.ownerId) !== String(req.auth.sub)) {
+        await Notification.create({
+          recipientId: track.ownerId,
+          actorId: req.auth.sub,
+          type: "track_favorited",
+          resourceId: String(trackId),
+          message: `a ajouté votre piste « ${track.title} » à ses favoris`,
+        });
+      }
 
       console.log(`[favorites] Piste ${trackId} ajoutée aux favoris de ${req.auth.sub}`);
       return res.status(201).json(favorite.toPublic());
@@ -1321,14 +1464,10 @@ export function createApp() {
       const genre = String(req.query.genre || "").trim();
 
       const friends = await Friendship.find({
+        requesterId: req.auth.sub,
         status: "accepted",
-        $or: [{ requesterId: req.auth.sub }, { recipientId: req.auth.sub }],
       }).lean();
-      const friendIds = friends.map((relation) =>
-        String(relation.requesterId) === String(req.auth.sub)
-          ? relation.recipientId
-          : relation.requesterId,
-      );
+      const friendIds = friends.map((relation) => relation.recipientId);
 
       const blocked = await Block.find({
         $or: [{ blockerId: req.auth.sub }, { blockedId: req.auth.sub }],
@@ -1498,6 +1637,19 @@ export function createApp() {
     }
   });
 
+  async function cleanupTrackReferences(trackId) {
+    if (mongoose.connection.readyState !== 1) return;
+    try {
+      await Promise.all([
+        Favorite.deleteMany({ trackId }),
+        LibraryEntry.deleteMany({ trackId }),
+        Playlist.updateMany({}, { $pull: { trackIds: trackId } }),
+      ]);
+    } catch (error) {
+      console.warn(`[tracks] Références de la piste ${trackId} non entièrement nettoyées`, error);
+    }
+  }
+
   /** Supprime le fichier physique et sa métadonnée sans laisser de piste active si la base échoue. */
   app.delete("/api/tracks/:id", auth, async (req, res, next) => {
     try {
@@ -1527,13 +1679,7 @@ export function createApp() {
             message: "La piste est supprimée, mais le fichier audio n’a pas pu être effacé de MongoDB",
           });
         }
-        if (mongoose.connection.readyState === 1) {
-          try {
-            await Favorite.deleteMany({ trackId: track._id });
-          } catch (favErr) {
-            console.warn(`[tracks] Nettoyage favoris ignoré ou échoué pour ${track.id}`, favErr?.message);
-          }
-        }
+        await cleanupTrackReferences(track._id);
         console.log(`[tracks] Piste et audio GridFS supprimés : ${track.id}`);
         return res.status(204).end();
       }
@@ -1593,13 +1739,7 @@ export function createApp() {
         }
       }
 
-      if (mongoose.connection.readyState === 1) {
-        try {
-          await Favorite.deleteMany({ trackId: track._id });
-        } catch (favErr) {
-          console.warn(`[tracks] Nettoyage favoris ignoré ou échoué pour ${track.id}`, favErr?.message);
-        }
-      }
+      await cleanupTrackReferences(track._id);
       console.log(`[tracks] Piste et fichier audio supprimés : ${track.id}`);
       res.status(204).end();
     } catch (error) {

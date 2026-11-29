@@ -511,7 +511,7 @@ describe('Bibliothèque (API simulée)', () => {
     list();
     component.play(track);
     http.expectOne('/api/tracks/track-1/audio').flush(new Blob(['{"message":"Piste inconnue"}']), { status: 404, statusText: 'Not Found' });
-    expect(component.audioError()).toContain('ne vous appartient pas');
+    expect(component.audioError()).toContain('n’y avez pas accès');
     expect(component.audioLoading()).toBe(false);
     component.play(track);
     http.expectOne('/api/tracks/track-1/audio').flush(new Blob(['audio']));

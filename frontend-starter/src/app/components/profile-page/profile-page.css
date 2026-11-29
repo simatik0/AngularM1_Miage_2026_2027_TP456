@@ -12,6 +12,12 @@
 .profile-info { min-width: 0; }
 .profile-name-row { display: flex; align-items: center; gap: 0.65rem; }
 .profile-name-row h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.35rem); }
+.profile-more-actions { position: relative; }
+.profile-more-button { width: 2.45rem; height: 2.45rem; min-height: 2.45rem; padding: 0 0 0.35rem; color: var(--text); font-size: 1.65rem; line-height: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 50%; box-shadow: none; }
+.profile-more-button:hover { color: var(--accent); background: var(--surface-soft); box-shadow: none; }
+.profile-more-menu { position: absolute; top: calc(100% + 0.4rem); right: 0; z-index: 25; width: max-content; min-width: 12rem; padding: 0.35rem; background: var(--surface-solid); border: 1px solid var(--line); border-radius: 0.75rem; box-shadow: 0 14px 35px rgb(0 0 0 / 24%); }
+.profile-more-menu button { width: 100%; min-height: 2.5rem; justify-content: flex-start; color: var(--danger); background: transparent; border: 0; box-shadow: none; }
+.profile-more-menu button:hover { color: var(--danger); background: var(--surface-soft); box-shadow: none; }
 .settings-button { width: 2.45rem; height: 2.45rem; min-height: 2.45rem; padding: 0; color: var(--text); font-size: 1.15rem; background: var(--surface); border-color: var(--line); border-radius: 50%; box-shadow: none; }
 .settings-button:hover { color: var(--accent); background: var(--surface-soft); box-shadow: none; }
 .profile-stats { display: flex; gap: clamp(1.2rem, 5vw, 3.2rem); margin: 1.25rem 0; }
@@ -23,13 +29,23 @@
 .profile-member { color: var(--muted); }
 .profile-tabs { display: flex; justify-content: center; border-top: 1px solid var(--line); }
 .profile-tabs span { padding: 0.9rem 0.35rem; color: var(--text); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.12em; border-top: 1px solid var(--text); }
-.track-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
-.track-grid-item { position: relative; aspect-ratio: 1; overflow: hidden; background: var(--surface-soft); border: 0; border-radius: 0.2rem; }
+.track-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8rem; }
+.track-grid-item { min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 0.55rem; }
+.track-grid-art { position: relative; aspect-ratio: 1; overflow: hidden; }
 .vinyl-cover { display: grid; width: 100%; height: 100%; place-items: center; background: repeating-radial-gradient(circle, #32170B 0 3px, #572811 4px 7px); }
 .vinyl-cover span { display: grid; width: 34%; aspect-ratio: 1; place-items: center; color: #fff; font-family: 'Playfair Display', serif; font-size: clamp(1.5rem, 5vw, 3rem); background: var(--accent); border: 0.35rem solid #E6D1B3; border-radius: 50%; }
 .track-grid-overlay { position: absolute; inset: auto 0 0; display: grid; gap: 0.15rem; padding: 1.8rem 0.8rem 0.7rem; color: #fff; text-align: left; background: linear-gradient(transparent, rgb(31 16 10 / 88%)); opacity: 0; transition: opacity 160ms ease; }
-.track-grid-item:hover .track-grid-overlay { opacity: 1; }
+.track-grid-item:hover .track-grid-overlay, .track-grid-item:focus-within .track-grid-overlay { opacity: 1; }
 .track-grid-overlay small { color: #E6D1B3; }
+.profile-track-info { display: grid; min-width: 0; gap: 0.2rem; padding: 0.55rem 0.65rem 0.35rem; }
+.profile-track-info strong { overflow: hidden; color: var(--text); font-size: 0.85rem; text-overflow: ellipsis; white-space: nowrap; }
+.profile-track-info small { overflow: hidden; color: var(--muted); font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }
+.profile-track-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; padding: 0.35rem 0.55rem 0.55rem; }
+.profile-track-actions button { min-width: 0; min-height: 2rem; margin: 0 !important; padding: 0.35rem 0.2rem; overflow: hidden; font-size: 0.65rem; text-overflow: ellipsis; white-space: nowrap; }
+.profile-track-actions .track-action-play { color: #fff; background: var(--accent); border-color: var(--accent); }
+.profile-track-actions .track-action-favorite { color: var(--text); background: var(--surface-soft); border-color: var(--line); }
+.profile-track-actions .track-action-library { grid-column: 1 / -1; color: var(--accent); background: transparent; border-color: var(--line); }
+.track-in-library { grid-column: 1 / -1; padding: 0.35rem; color: var(--muted); font-size: 0.65rem; text-align: center; }
 .profile-empty { padding: 3rem 1rem; color: var(--muted); text-align: center; }
 .profile-modal-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; padding: 1rem; place-items: center; background: rgb(20 8 3 / 78%); backdrop-filter: blur(8px); }
 .avatar-preview-modal { position: relative; display: grid; width: min(31rem, calc(100vw - 2rem)); aspect-ratio: 1; overflow: hidden; place-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 50%; box-shadow: 0 22px 60px rgb(0 0 0 / 38%); }
@@ -49,6 +65,6 @@
   .profile-avatar-button { width: 6.5rem; height: 6.5rem; min-height: 6.5rem; }
   .profile-stats { flex-wrap: wrap; gap: 0.7rem 1.2rem; }
   .profile-stats div { grid-template-columns: 1fr; gap: 0; }
-  .track-grid { gap: 0.18rem; }
+  .track-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }
   .avatar-menu { left: -1rem; width: min(16rem, calc(100vw - 2rem)); }
 }

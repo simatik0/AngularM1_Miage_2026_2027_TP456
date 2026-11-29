@@ -1,64 +1,120 @@
 <section class="social-page">
   <p class="eyebrow">COMMUNAUTÉ</p>
-  <h1>Mes amis<span class="heading-period">.</span></h1>
+  <h1>Abonnements<span class="heading-period">.</span></h1>
 
-  @if (message()) { <p role="status">{{ message() }}</p> }
+  @if (message()) { <p class="success" role="status">{{ message() }}</p> }
   @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
-  <section>
+  <section class="social-section">
     <h2>Rechercher des utilisateurs</h2>
     <form (submit)="$event.preventDefault(); searchUsers()">
       <input type="search" [(ngModel)]="userQuery" name="userQuery" placeholder="Nom ou email" />
       <button type="submit">Rechercher</button>
     </form>
-    @for (user of users(); track user.id) {
-      <article>
-        <strong><a [routerLink]="['/profile', user.id]">{{ user.name }}</a></strong>
-        @if (user.profileVisibility === 'public') { <small>Profil public</small> }
-        @else { <small>Profil privé</small> }
-        <button type="button" (click)="sendRequest(user)">Ajouter</button>
-        <button type="button" (click)="block(user)">Bloquer</button>
-      </article>
-    }
+    <div class="social-people-list">
+      @for (user of users(); track user.id) {
+        <article class="social-user-row">
+          <a class="social-person" [routerLink]="['/profile', user.id]">
+            <span class="social-avatar">
+              @if (avatarUrls()[user.id]; as avatar) {
+                <img [src]="avatar" alt="" />
+              } @else {
+                <span aria-hidden="true">{{ user.name.charAt(0).toUpperCase() }}</span>
+              }
+            </span>
+            <strong>{{ user.name }}</strong>
+          </a>
+          <small>{{ user.profileVisibility === 'public' ? 'Profil public' : 'Profil privé' }}</small>
+        </article>
+      } @empty {
+        <p class="social-empty">Recherchez un profil pour le découvrir.</p>
+      }
+    </div>
   </section>
 
-  <section>
-    <h2>Demandes reçues</h2>
-    @for (request of requests(); track request.id) {
-      <article>
-        <strong>{{ request.requester.name }}</strong>
-        <button type="button" (click)="accept(request)">Accepter</button>
-      </article>
-    } @empty {
-      <p>Aucune demande en attente.</p>
-    }
+  <section class="social-section">
+    <h2>Demandes pour vous suivre</h2>
+    <div class="social-people-list">
+      @for (request of requests(); track request.id) {
+        <article class="social-user-row">
+          <a class="social-person" [routerLink]="['/profile', request.requester.id]">
+            <span class="social-avatar">
+              @if (avatarUrls()[request.requester.id]; as avatar) {
+                <img [src]="avatar" alt="" />
+              } @else {
+                <span aria-hidden="true">{{ request.requester.name.charAt(0).toUpperCase() }}</span>
+              }
+            </span>
+            <strong>{{ request.requester.name }}</strong>
+          </a>
+          <button type="button" (click)="accept(request)">Accepter</button>
+        </article>
+      } @empty {
+        <p class="social-empty">Aucune demande en attente.</p>
+      }
+    </div>
   </section>
 
-  <section>
-    <h2>Mes amis</h2>
-    @for (friend of friends(); track friend.id) {
-      <article>
-        <strong>{{ friend.name }}</strong>
-        <button type="button" (click)="removeFriend(friend)">Retirer</button>
-        <button type="button" (click)="block(friend)">Bloquer</button>
-      </article>
-    } @empty {
-      <p>Aucun ami pour le moment.</p>
-    }
+  <section class="social-section">
+    <h2>Comptes que vous suivez</h2>
+    <div class="social-people-list">
+      @for (user of following(); track user.id) {
+        <article class="social-user-row">
+          <a class="social-person" [routerLink]="['/profile', user.id]">
+            <span class="social-avatar">
+              @if (avatarUrls()[user.id]; as avatar) {
+                <img [src]="avatar" alt="" />
+              } @else {
+                <span aria-hidden="true">{{ user.name.charAt(0).toUpperCase() }}</span>
+              }
+            </span>
+            <strong>{{ user.name }}</strong>
+          </a>
+        </article>
+      } @empty {
+        <p class="social-empty">Vous ne suivez encore aucun compte.</p>
+      }
+    </div>
   </section>
 
-  <section>
+  <section class="social-section">
+    <h2>Vos abonnés</h2>
+    <div class="social-people-list">
+      @for (user of followers(); track user.id) {
+        <article class="social-user-row">
+          <a class="social-person" [routerLink]="['/profile', user.id]">
+            <span class="social-avatar">
+              @if (avatarUrls()[user.id]; as avatar) {
+                <img [src]="avatar" alt="" />
+              } @else {
+                <span aria-hidden="true">{{ user.name.charAt(0).toUpperCase() }}</span>
+              }
+            </span>
+            <strong>{{ user.name }}</strong>
+          </a>
+        </article>
+      } @empty {
+        <p class="social-empty">Vous n’avez pas encore d’abonnés.</p>
+      }
+    </div>
+  </section>
+
+  <section class="social-section">
     <h2>Recherche globale de morceaux</h2>
     <form (submit)="$event.preventDefault(); searchTracks()">
       <input type="search" [(ngModel)]="trackQuery" name="trackQuery"
         placeholder="Titre, genre, tonalité ou BPM" />
       <button type="submit">Rechercher</button>
     </form>
-    @for (track of tracks(); track track.id) {
-      <article>
-        <strong>{{ track.title }}</strong>
-        <small>{{ track.genre || 'Genre inconnu' }} · {{ track.key || 'Tonalité inconnue' }}</small>
-      </article>
-    }
+    <div class="social-people-list">
+      @for (track of tracks(); track track.id) {
+        <article class="social-user-row social-track-row">
+          <strong>{{ track.title }}</strong>
+          <small>{{ track.genre || 'Genre inconnu' }} · {{ track.key || 'Tonalité inconnue' }}</small>
+        </article>
+      } @empty {
+        @if (trackQuery()) { <p class="social-empty">Aucun morceau correspondant.</p> }
+      }
+    </div>
   </section>
 </section>

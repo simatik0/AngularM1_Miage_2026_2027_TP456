@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Track } from '../../shared/models/track.model';
 import { AudioPlaybackService } from '../../shared/services/audio-playback.service';
 import { FavoriteService } from '../../shared/services/favorite.service';
+import { SocialService } from '../../shared/services/social.service';
 
 @Component({
   imports: [DatePipe, RouterLink],
@@ -13,6 +14,7 @@ import { FavoriteService } from '../../shared/services/favorite.service';
 })
 export class FavoritesPageComponent {
   private readonly favoriteService = inject(FavoriteService);
+  private readonly social = inject(SocialService);
   private readonly playback = inject(AudioPlaybackService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -65,6 +67,29 @@ export class FavoritesPageComponent {
       error: (err: unknown) => {
         console.error('[FavoritesPage] Erreur de retrait de favori', err);
         this.actionError.set('Impossible de retirer ce morceau des favoris.');
+      },
+    });
+  }
+
+  toggleVisibility(track: Track): void {
+    const visibility = track.favoriteVisibility === 'public' ? 'private' : 'public';
+    this.actionError.set('');
+    this.social.updateFavoriteVisibility(track.id, visibility).pipe(
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: () => {
+        this.tracks.update((items) => items.map((item) =>
+          item.id === track.id ? { ...item, favoriteVisibility: visibility } : item,
+        ));
+        this.success.set(
+          visibility === 'public'
+            ? `« ${track.title} » est maintenant un favori public.`
+            : `« ${track.title} » est maintenant un favori privé.`,
+        );
+      },
+      error: (error: unknown) => {
+        console.error('[FavoritesPage] Erreur de visibilité de favori', error);
+        this.actionError.set('Impossible de modifier la visibilité de ce favori.');
       },
     });
   }

@@ -51,6 +51,10 @@
               [attr.aria-label]="currentTrack()?.id === track.id && isPlaying() ? 'Mettre en pause' : 'Lire ' + track.title">
               {{ currentTrack()?.id === track.id && isPlaying() ? 'II' : '▶' }}
             </button>
+            <button type="button" class="favorite-visibility-button" (click)="toggleVisibility(track)"
+              [attr.aria-label]="track.favoriteVisibility === 'public' ? 'Rendre ' + track.title + ' privé' : 'Rendre ' + track.title + ' public'">
+              {{ track.favoriteVisibility === 'public' ? 'Public · rendre privé' : 'Privé · rendre public' }}
+            </button>
           </div>
           @if (track.key || track.tuning || track.genre || track.level) {
             <p class="track-tags">

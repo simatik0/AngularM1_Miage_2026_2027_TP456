@@ -48,6 +48,13 @@ export class TrackService {
     return this.http.delete<void>(`/api/tracks/${id}`);
   }
 
+  addToLibrary(id: string) {
+    return this.http.post<{ trackId: string; inLibrary: boolean; isOwnedByViewer: boolean }>(
+      `/api/library/${id}`,
+      {},
+    );
+  }
+
   updateAnalysis(id: string, analysis: TrackAnalysis) {
     return this.http.put<Track>(`/api/tracks/${id}`, analysis);
   }

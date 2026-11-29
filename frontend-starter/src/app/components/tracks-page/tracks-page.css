@@ -215,6 +215,8 @@ input:focus-visible, button:focus-visible, audio:focus-visible { outline: 2px so
 .track-row__identity { flex: 1 1 auto; min-width: 5rem; }
 .track-row__identity h3 { margin: 0; font-size: 1rem; }
 .track-row .filename { margin: 0.15rem 0 0; }
+.track-source { display: block; margin-top: 0.15rem; color: var(--accent); font-size: 0.62rem; }
+.track-source-note { margin: 0.35rem 0 0 5.3rem; color: var(--muted); font-size: 0.62rem; }
 .track-row .track-format { flex: 0 0 auto; }
 .track-row__bpm, .track-row__date { color: var(--muted); font-size: 0.65rem; white-space: nowrap; }
 .track-row__listen { width: 2rem; min-height: 2rem; padding: 0; color: #F5EBD9; background: var(--accent); border: 0; border-radius: 50%; box-shadow: none; }

@@ -1,7 +1,9 @@
-import { Component, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { interval } from 'rxjs';
 import { AuthService } from '../../shared/services/auth.service';
 import { AudioPlayerComponent } from '../audio-player/audio-player';
 import { SocialNotification, SocialService } from '../../shared/services/social.service';
@@ -24,6 +26,7 @@ export class AppComponent {
   readonly theme = signal<Theme>('light');
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly social = inject(SocialService);
   private readonly pageContainer = viewChild<ElementRef<HTMLElement>>('pageContainer');
   private notificationCloseTimer?: ReturnType<typeof setTimeout>;
@@ -37,8 +40,12 @@ export class AppComponent {
         : 'light';
     this.theme.set(currentTheme);
     this.document.documentElement.dataset['theme'] = this.theme();
-    if (this.auth.isAuthenticated()) this.loadNotifications();
     effect(() => {
+      if (this.auth.isAuthenticated()) this.loadNotifications();
+    });
+    interval(15_000).pipe(
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(() => {
       if (this.auth.isAuthenticated()) this.loadNotifications();
     });
   }

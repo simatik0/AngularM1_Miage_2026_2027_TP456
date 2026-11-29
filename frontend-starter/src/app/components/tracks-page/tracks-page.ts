@@ -255,6 +255,10 @@ export class TracksPageComponent {
   }
 
   delete(track: Track): void {
+    if (track.isOwnedByViewer === false) {
+      this.deleteError.set('Seul l’auteur peut supprimer un morceau importé.');
+      return;
+    }
     if (this.deletingTrackId()) return;
     const confirmed = window.confirm(`Supprimer définitivement « ${track.title} » et son fichier audio ?`);
     if (!confirmed) return;
@@ -471,6 +475,10 @@ export class TracksPageComponent {
   }
 
   editMetadata(track: Track): void {
+    if (track.isOwnedByViewer === false) {
+      this.metadataError.set('Seul l’auteur peut modifier les informations de ce morceau.');
+      return;
+    }
     this.metadataError.set('');
     this.metadataEditTrackId.set(track.id);
     this.metadataForm.setValue({
@@ -484,6 +492,10 @@ export class TracksPageComponent {
   }
 
   saveMetadata(track: Track): void {
+    if (track.isOwnedByViewer === false) {
+      this.metadataError.set('Seul l’auteur peut modifier les informations de ce morceau.');
+      return;
+    }
     if (this.metadataSaving()) return;
     const metadata = this.metadataFromForm(this.metadataForm);
     if (metadata.bpm !== null && (metadata.bpm < 20 || metadata.bpm > 300)) {

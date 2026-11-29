@@ -15,7 +15,7 @@ export interface FriendRequest {
 
 export interface SocialNotification {
   id: string;
-  type: 'friend_request' | 'track_published';
+  type: 'friend_request' | 'new_follower' | 'track_published' | 'track_favorited';
   resourceId: string;
   message: string;
   read: boolean;
@@ -39,8 +39,12 @@ export class SocialService {
     return this.http.get<Track[]>('/api/tracks/search', { params: { q: query } });
   }
 
-  friends() {
+  following() {
     return this.http.get<User[]>('/api/friends');
+  }
+
+  followers() {
+    return this.http.get<User[]>('/api/followers');
   }
 
   requests() {
@@ -55,7 +59,7 @@ export class SocialService {
     return this.http.put<{ status: string }>(`/api/friends/${userId}/accept`, {});
   }
 
-  removeFriend(userId: string) {
+  unfollow(userId: string) {
     return this.http.delete<void>(`/api/friends/${userId}`);
   }
 
@@ -91,13 +95,22 @@ export class SocialService {
   }
 
   publicProfile(userId: string) {
-    return this.http.get<User & { tracks: Track[]; friendStatus: string }>(
+    return this.http.get<User & {
+      tracks: Track[];
+      favorites: Track[];
+      followersCount: number;
+      followingCount: number;
+      followStatus: NonNullable<User['followStatus']>;
+    }>(
       `/api/users/${userId}`,
     );
   }
 
   publicAvatar(userId: string) {
-    return this.http.get(`/api/users/${userId}/avatar`, { responseType: 'blob' });
+    return this.http.get(`/api/users/${userId}/avatar`, {
+      responseType: 'blob',
+      params: { v: `${userId}-${Date.now()}` },
+    });
   }
 
   blockedUsers() {
@@ -116,5 +129,12 @@ export class SocialService {
 
   trackAccess(trackId: string) {
     return this.http.get<User[]>(`/api/tracks/${trackId}/access`);
+  }
+
+  updateFavoriteVisibility(trackId: string, visibility: 'public' | 'private') {
+    return this.http.put<{ visibility: 'public' | 'private' }>(
+      `/api/favorites/${trackId}/visibility`,
+      { visibility },
+    );
   }
 }

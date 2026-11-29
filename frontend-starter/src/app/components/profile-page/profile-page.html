@@ -31,42 +31,143 @@
           @if (isOwnProfile()) {
             <button class="settings-button" type="button" (click)="openSettings()"
               aria-label="Paramètres du compte">⚙</button>
+          } @else {
+            <div class="profile-more-actions">
+              <button class="profile-more-button" type="button" (click)="toggleMoreMenu()"
+                [attr.aria-expanded]="moreMenuOpen()" aria-label="Plus d’options">···</button>
+              @if (moreMenuOpen()) {
+                <div class="profile-more-menu" role="menu">
+                  <button type="button" role="menuitem" [disabled]="blocking()"
+                    (click)="blockProfile(user)">Bloquer {{ user.name }}</button>
+                </div>
+              }
+            </div>
           }
         </div>
-        <div class="profile-stats" aria-label="Statistiques du profil">
-          <div><strong>{{ tracks().length }}</strong><span>morceaux</span></div>
-          <div><strong>0</strong><span>amis</span></div>
-          <div><strong>0</strong><span>écoutes</span></div>
-        </div>
-        @if (user.profileVisibility === 'public' || isOwnProfile()) {
-          @if (user.bio) { <p class="profile-bio">{{ user.bio }}</p> }
-          @else { <p class="profile-bio profile-bio-empty">Aucune biographie pour le moment.</p> }
-        } @else {
-          <p class="profile-bio profile-bio-private">Biographie visible uniquement pour les amis.</p>
+        @if (isOwnProfile() || user.profileVisibility === 'public' || user.followStatus === 'accepted') {
+          <div class="profile-stats" aria-label="Statistiques du profil">
+            <div><strong>{{ tracks().length }}</strong><span>morceaux</span></div>
+            <div><strong>{{ user.followersCount || 0 }}</strong><span>abonnés</span></div>
+            <div><strong>{{ user.followingCount || 0 }}</strong><span>abonnements</span></div>
+          </div>
         }
+        @if (user.bio) { <p class="profile-bio">{{ user.bio }}</p> }
+        @else { <p class="profile-bio profile-bio-empty">Aucune biographie pour le moment.</p> }
         <small class="profile-member">Membre depuis {{ user.createdAt.slice(0, 10) }}</small>
+        @if (!isOwnProfile()) {
+          <div class="profile-follow-actions">
+            @if (user.followStatus === 'accepted') {
+              <button type="button" class="button--ghost" (click)="unfollow(user)">Abonné · Se désabonner</button>
+            } @else if (user.followStatus === 'pending') {
+              <button type="button" class="button--ghost" (click)="cancelFollowRequest(user)">Demande envoyée · Annuler</button>
+            } @else {
+              <button type="button" (click)="follow(user)">
+                {{ user.profileVisibility === 'public' ? 'Suivre' : 'Demander à suivre' }}
+              </button>
+            }
+          </div>
+        }
       </div>
     </header>
 
-    <div class="profile-tabs">
-      <span aria-current="page">♫ Morceaux</span>
-    </div>
-    @if (tracks().length) {
-      <div class="track-grid">
-        @for (track of tracks(); track track.id) {
-          <article class="track-grid-item" [attr.aria-label]="track.title">
-            <div class="vinyl-cover" aria-hidden="true">
-              <span>{{ track.title.charAt(0).toUpperCase() }}</span>
-            </div>
-            <div class="track-grid-overlay">
-              <strong>{{ track.title }}</strong>
-              <small>{{ track.genre || 'Musique' }}</small>
-            </div>
-          </article>
-        }
+    @if (isOwnProfile() || user.profileVisibility === 'public' || user.followStatus === 'accepted') {
+      <div class="profile-tabs">
+        <span aria-current="page">♫ Morceaux partagés</span>
       </div>
+      @if (tracks().length) {
+        <div class="track-grid">
+          @for (track of tracks(); track track.id) {
+            <article class="track-grid-item" [attr.aria-label]="track.title">
+              <div class="track-grid-art">
+                <div class="vinyl-cover" aria-hidden="true">
+                  <span>{{ track.title.charAt(0).toUpperCase() }}</span>
+                </div>
+                <div class="track-grid-overlay">
+                  <strong>{{ track.title }}</strong>
+                  <small>{{ track.genre || 'Musique' }}</small>
+                </div>
+              </div>
+              <div class="profile-track-info">
+                <strong>{{ track.title }}</strong>
+                <small>{{ track.genre || 'Musique' }} · {{ track.isOwnedByViewer ? 'Votre morceau' : 'Morceau partagé' }}</small>
+              </div>
+              <div class="profile-track-actions">
+                <button type="button" class="track-action-play" (click)="playTrack(track)"
+                  [disabled]="audioLoading() && currentTrack()?.id === track.id"
+                  [attr.aria-label]="currentTrack()?.id === track.id && isPlaying() ? 'Mettre en pause' : 'Lire ' + track.title">
+                  {{ currentTrack()?.id === track.id && isPlaying() ? 'Ⅱ Pause' : '▶ Écouter' }}
+                </button>
+                <button type="button" class="track-action-favorite" (click)="toggleFavorite(track)"
+                  [disabled]="trackActionPending() !== null"
+                  [attr.aria-pressed]="favoriteIds().includes(track.id)">
+                  {{ favoriteIds().includes(track.id) ? '♥ Favori' : '♡ Favori' }}
+                </button>
+                @if (!track.isOwnedByViewer && !track.inLibrary) {
+                  <button type="button" class="track-action-library" (click)="addToLibrary(track)"
+                    [disabled]="trackActionPending() !== null">
+                    ＋ Bibliothèque
+                  </button>
+                } @else if (!track.isOwnedByViewer) {
+                  <span class="track-in-library">Dans ma bibliothèque</span>
+                }
+              </div>
+            </article>
+          }
+        </div>
+      } @else {
+        <p class="profile-empty">Aucun morceau n’est partagé avec vous pour le moment.</p>
+      }
+
+      <div class="profile-tabs profile-tabs--favorites">
+        <span aria-current="page">♥ Favoris publics</span>
+      </div>
+      @if (favorites().length) {
+        <div class="track-grid">
+          @for (track of favorites(); track track.id) {
+            <article class="track-grid-item" [attr.aria-label]="'Favori : ' + track.title">
+              <div class="track-grid-art">
+                <div class="vinyl-cover vinyl-cover--favorite" aria-hidden="true">
+                  <span>♥</span>
+                </div>
+                <div class="track-grid-overlay">
+                  <strong>{{ track.title }}</strong>
+                  <small>{{ track.genre || 'Favori public' }}</small>
+                </div>
+              </div>
+              <div class="profile-track-info">
+                <strong>{{ track.title }}</strong>
+                <small>{{ track.genre || 'Favori public' }} · {{ track.isOwnedByViewer ? 'Votre morceau' : 'Morceau partagé' }}</small>
+              </div>
+              <div class="profile-track-actions">
+                <button type="button" class="track-action-play" (click)="playTrack(track)"
+                  [disabled]="audioLoading() && currentTrack()?.id === track.id"
+                  [attr.aria-label]="currentTrack()?.id === track.id && isPlaying() ? 'Mettre en pause' : 'Lire ' + track.title">
+                  {{ currentTrack()?.id === track.id && isPlaying() ? 'Ⅱ Pause' : '▶ Écouter' }}
+                </button>
+                <button type="button" class="track-action-favorite" (click)="toggleFavorite(track)"
+                  [disabled]="trackActionPending() !== null"
+                  [attr.aria-pressed]="favoriteIds().includes(track.id)">
+                  {{ favoriteIds().includes(track.id) ? '♥ Favori' : '♡ Favori' }}
+                </button>
+                @if (!track.isOwnedByViewer && !track.inLibrary) {
+                  <button type="button" class="track-action-library" (click)="addToLibrary(track)"
+                    [disabled]="trackActionPending() !== null">
+                    ＋ Bibliothèque
+                  </button>
+                } @else if (!track.isOwnedByViewer) {
+                  <span class="track-in-library">Dans ma bibliothèque</span>
+                }
+              </div>
+            </article>
+          }
+        </div>
+      } @else {
+        <p class="profile-empty">Aucun favori public.</p>
+      }
+      @if (audioError()) { <p class="error" role="alert">{{ audioError() }}</p> }
+      @if (trackActionSuccess()) { <p class="success" role="status">{{ trackActionSuccess() }}</p> }
     } @else {
-      <p class="profile-empty">Aucun morceau visible pour le moment.</p>
+      <p class="profile-empty">Suivez ce profil pour voir les morceaux qu’il partage.</p>
     }
   }
 
@@ -110,7 +211,7 @@
         <small>{{ form.controls.bio.value.length }} / 500 caractères</small>
         <label for="settings-profile-visibility">Visibilité du profil</label>
         <select id="settings-profile-visibility" formControlName="profileVisibility">
-          <option value="private">Privé — nom et photo visibles uniquement</option>
+          <option value="private">Privé — seuls les abonnés acceptés voient vos morceaux</option>
           <option value="public">Public — biographie et morceaux publics visibles</option>
         </select>
         <button class="button--wide" type="submit" [disabled]="saving()">

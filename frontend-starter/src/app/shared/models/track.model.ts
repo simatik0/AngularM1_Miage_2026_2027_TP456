@@ -1,6 +1,7 @@
 /** Audio track metadata returned by the API. */
 export interface Track {
   id: string;
+  ownerId?: string;
   title: string;
   originalName: string;
   mimeType: string;
@@ -15,6 +16,9 @@ export interface Track {
   visibility?: 'public' | 'friends' | 'private';
   sharedWith?: string[];
   favoritedAt?: string;
+  favoriteVisibility?: 'public' | 'private';
+  isOwnedByViewer?: boolean;
+  inLibrary?: boolean;
 }
 
 export type TrackMetadata = Pick<Track, 'bpm' | 'key' | 'tuning' | 'genre' | 'level' | 'visibility'>;

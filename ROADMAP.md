@@ -33,8 +33,8 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 | Jalon | Fonction principale | Statut |
 |---|---|---|
 | M0 | Prototype, compte, profil et lecteur | [x] |
-| M1 | Visibilité publique et partage privé | [/] |
-| M2 | Social : amis, recherche et activité | [/] |
+| M1 | Visibilité publique et partage privé | [x] |
+| M2 | Social : abonnements, recherche et activité | [/] |
 | M3 | Capsules sonores | [ ] |
 | M4 | Écoute synchronisée et réactions temporelles | [ ] |
 | M5 | Découverte et recommandations | [ ] |
@@ -67,10 +67,17 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Consultation de l'image de profil.
 - [x] Suppression de l'image de profil.
 - [x] Choix entre profil public ou privé.
-- [/] Page publique avec informations limitées selon la confidentialité.
+- [x] Profil public/privé avec pseudo, photo et biographie visibles.
+- [x] Afficher les morceaux selon le profil, l'abonnement et leur visibilité.
+- [x] Choisir la visibilité publique ou privée de chaque favori.
+- [x] Afficher les favoris publics uniquement si le morceau reste accessible.
+- [x] Lire, favoriser ou sauvegarder les morceaux accessibles depuis un profil.
+- [x] Réserver la grille du profil aux morceaux dont le profil est l'auteur.
 - [x] Cloche de notifications sociale.
 - [x] Acceptation et refus des demandes depuis la cloche.
-- [x] Notifications de publication pour les amis.
+- [x] Notifications de publication pour les abonnés.
+- [x] Notification lorsque quelqu'un ajoute une piste personnelle à ses favoris.
+- [x] Actualisation automatique des notifications et du compteur.
 - [x] Fond sombre brun très foncé.
 - [x] Profil type réseau social avec grille des morceaux.
 - [x] Menu LinkedIn pour la photo de profil.
@@ -109,6 +116,10 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 ## Bibliothèque
 
 - [x] Liste paginée des morceaux.
+- [x] Distinguer les imports personnels des morceaux d'autres auteurs.
+- [x] Ajouter à la bibliothèque les morceaux accessibles d'autres comptes.
+- [x] Garder les morceaux sauvegardés hors de la grille du profil personnel.
+- [x] Filtrer la bibliothèque selon les droits d'accès toujours actifs.
 - [x] Recherche textuelle par titre ou nom de fichier.
 - [x] Filtre par format.
 - [x] Filtre par date.
@@ -151,7 +162,7 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Unicité du couple utilisateur/morceau.
 - [x] Liste des favoris.
 - [x] Liste des identifiants favoris.
-- [ ] Favoris publics.
+- [x] Choix de visibilité public/privé pour chaque favori.
 - [ ] Statistiques agrégées anonymisées.
 
 ## Playlists
@@ -159,6 +170,7 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Création de playlist.
 - [x] Suppression de playlist.
 - [x] Ajout d'un morceau.
+- [x] Ajouter aux playlists les morceaux accessibles d'autres auteurs.
 - [x] Retrait d'un morceau.
 - [x] Lecture complète d'une playlist.
 - [x] Nom limité à 60 caractères.
@@ -245,30 +257,30 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 ## Relations entre utilisateurs
 
 - [x] Ajouter un modèle de relation.
-- [x] Envoyer une demande d'amitié.
-- [x] Accepter une demande.
-- [ ] Refuser une demande.
-- [ ] Annuler une demande envoyée.
-- [x] Supprimer un ami.
+- [x] Suivre directement un profil public.
+- [x] Envoyer une demande pour suivre un profil privé.
+- [x] Accepter ou refuser une demande depuis les notifications.
+- [x] Annuler une demande envoyée ou se désabonner.
 - [x] Bloquer un utilisateur.
 - [x] Débloquer un utilisateur.
 - [x] Empêcher les relations invalides ou en doublon.
 - [x] Afficher les demandes reçues.
-- [ ] Afficher les demandes envoyées.
+- [x] Afficher l'état de suivi (suivre, en attente, abonné).
 - [x] Ajouter une recherche d'utilisateurs.
 - [ ] Ajouter des suggestions d'utilisateurs.
 
 ## Profils sociaux
 
-- [/] Créer une page de profil public côté API.
-- [x] Afficher les morceaux publics dans le profil API.
+- [x] Créer une page de profil public côté API et frontend.
+- [x] Afficher les morceaux accessibles dans le profil.
 - [ ] Afficher les playlists publiques.
-- [ ] Afficher les favoris publics avec consentement.
+- [x] Afficher les favoris explicitement publics.
 - [ ] Afficher les capsules publiées.
-- [ ] Afficher les statistiques publiques.
-- [ ] Ne rien afficher en cas de profil privé.
+- [x] Afficher les statistiques d'abonnés et d'abonnements.
+- [x] Masquer le contenu d'un profil privé aux visiteurs non acceptés.
+- [x] Rendre un profil bloqué introuvable et ne rien révéler.
 
-## Activité des amis
+## Activité des comptes suivis
 
 - [ ] Modèle d'événement social.
 - [ ] Événement à l'ajout d'un morceau.
@@ -276,7 +288,7 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [ ] Événement à la création d'une playlist publique.
 - [ ] Événement à un nouveau favori public.
 - [ ] Filtrer l'activité par type.
-- [ ] Limiter l'activité aux amis autorisés.
+- [ ] Limiter l'activité aux abonnés autorisés.
 - [ ] Prévoir la pagination du fil.
 - [ ] Permettre de masquer un événement.
 
@@ -472,6 +484,8 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [ ] Notification de demande d'amitié.
 - [ ] Notification d'acceptation.
 - [ ] Notification de nouveau partage.
+- [x] Notification lorsqu'un autre utilisateur ajoute une piste aux favoris.
+- [x] Actualisation automatique des notifications et du compteur.
 - [ ] Notification de réponse à une réaction.
 - [ ] Notification d'une capsule commentée.
 - [ ] Préférences de notifications.
@@ -515,6 +529,7 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Tests des favoris.
 - [x] Tests d'analyse audio.
 - [x] Tests bibliothèque.
+- [x] Tests backend de lecture, propriété et ajout de morceaux partagés.
 - [x] Tests playlists.
 - [x] Tests favoris.
 - [ ] Tests profils publics.
@@ -542,7 +557,7 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 ## Livraison
 
 - [ ] Mettre à jour `README.md`.
-- [ ] Mettre à jour `API_CONTRACT.md`.
+- [x] Mettre à jour `API_CONTRACT.md` pour la bibliothèque partagée.
 - [ ] Mettre à jour `REPORT.md`.
 - [ ] Documenter les variables d'environnement.
 - [ ] Documenter les commandes de démarrage.
