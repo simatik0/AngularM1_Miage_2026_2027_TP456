@@ -209,7 +209,7 @@ export class AudioPlaybackService {
 
   private audioErrorFallback(error: unknown): string {
     if (error instanceof HttpErrorResponse && error.status === 404) {
-      return 'Cette piste est introuvable ou ne vous appartient pas.';
+      return 'Cette piste est introuvable ou vous n’y avez pas accès.';
     }
     if (error instanceof Error && !(error instanceof HttpErrorResponse) && error.message) return error.message;
     return 'Impossible de charger cet audio. Réessayez.';

@@ -154,12 +154,14 @@ describe('Bibliothèque (API simulée)', () => {
     component.editMetadata(track);
     component.metadataForm.setValue({
       bpm: 135, key: 'Mi mineur', tuning: 'Drop D', genre: 'Rock', level: 'intermediaire',
+      visibility: 'private',
     });
     component.saveMetadata(track);
     const request = http.expectOne('/api/tracks/track-1');
     expect(request.request.method).toBe('PUT');
     expect(request.request.body).toEqual({
       bpm: 135, key: 'Mi mineur', tuning: 'Drop D', genre: 'Rock', level: 'intermediaire',
+      visibility: 'private',
     });
     request.flush({ ...track, bpm: 135, key: 'Mi mineur', tuning: 'Drop D', genre: 'Rock', level: 'intermediaire' });
     expect(component.tracks()[0].bpm).toBe(135);
@@ -442,7 +444,7 @@ describe('Bibliothèque (API simulée)', () => {
     const body = request.request.body as FormData;
     const keys: string[] = [];
     body.forEach((_value, key) => keys.push(key));
-    expect(keys).toEqual(['audio', 'title', 'bpm', 'key', 'tuning', 'genre', 'level', 'waveform']);
+    expect(keys).toEqual(['audio', 'title', 'bpm', 'key', 'tuning', 'genre', 'level', 'waveform', 'visibility']);
     expect(body.get('audio')).toBeInstanceOf(File);
     expect(body.get('title')).toBe('Mon blues');
     expect(body.get('bpm')).toBe('110');
@@ -609,7 +611,7 @@ describe('Bibliothèque (API simulée)', () => {
     list();
     component.play(track);
     http.expectOne('/api/tracks/track-1/audio').flush(new Blob(['{"message":"Piste inconnue"}']), { status: 404, statusText: 'Not Found' });
-    expect(component.audioError()).toContain('ne vous appartient pas');
+    expect(component.audioError()).toContain('n’y avez pas accès');
     expect(component.audioLoading()).toBe(false);
     component.play(track);
     http.expectOne('/api/tracks/track-1/audio').flush(new Blob(['audio']));

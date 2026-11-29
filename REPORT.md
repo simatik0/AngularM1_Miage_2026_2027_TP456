@@ -2,21 +2,21 @@
 
 ## Direction du projet
 
-RetroSound Records devient une plateforme musicale centrée sur la collection et
-la découverte. L’objectif à terme est de permettre aux membres de publier des
-morceaux accessibles à tous ou de garder des fichiers privés, puis de partager
-ces derniers avec leurs amis.
+RetroSound Records évolue vers une plateforme musicale centrée sur la collection,
+la découverte et les abonnements. Les profils peuvent être publics ou privés ;
+les membres suivent les profils publics et demandent l'accès aux profils privés.
+Les morceaux restent soumis à leurs propres règles de visibilité.
 
 Le périmètre fonctionnel envisagé comprend :
 
 - la recherche de fichiers publics et une sélection des ajouts récents ;
 - les relations entre membres (invitations, acceptation et suppression) et un
   aperçu de leur activité ;
-- le partage de fichiers privés avec des amis, avec la possibilité de retirer
+- le partage de fichiers privés avec les abonnés autorisés, avec la possibilité de retirer
   un accès.
 
-Ces fonctionnalités ne sont pas encore implémentées. Elles seront ajoutées
-progressivement, avec des tests unitaires pour chaque comportement nouveau.
+Les capsules sonores, l'écoute synchronisée et les recommandations originales
+restent les prochaines fonctionnalités différenciantes à construire.
 
 ## Direction artistique
 
@@ -50,7 +50,7 @@ l’implémentation du catalogue public.
 1. Ajouter la visibilité publique/privée aux fichiers et protéger les
    opérations côté serveur.
 2. Construire le catalogue public, la recherche et la liste des ajouts récents.
-3. Ajouter les invitations, les relations d’amitié et l’activité des amis.
+3. Ajouter les abonnements, les demandes de suivi et l’activité des comptes suivis.
 4. Ajouter les partages privés révocables, puis valider les parcours complets.
 
 Les étapes fonctionnelles seront précisées avec les consignes correspondantes
@@ -63,3 +63,52 @@ avant leur implémentation.
 - Prévisualisation navigateur : pages de connexion, inscription, bibliothèque
   et playlists consultées ; largeur mobile sans débordement horizontal ;
   bascule des thèmes clair et sombre vérifiée.
+
+## Jalons sociaux initiés
+
+Le premier jalon social a été commencé autour de la confidentialité et des
+relations entre membres.
+
+- ajout de la visibilité `public` ou `private` au profil ;
+- abonnements directionnels : immédiats sur un profil public, sur demande pour un profil privé ;
+- affichage public du pseudo, de la photo et de la biographie, même pour les profils privés ;
+- filtrage côté API des morceaux d'un profil selon ses paramètres et la relation de suivi ;
+- favoris individuellement publics ou privés, sans contourner les droits du morceau ;
+- abonnés, abonnements et état du suivi exposés dans la fiche de profil ;
+- profil bloqué renvoyé comme introuvable, sans révéler ses données ;
+- ajout des visibilités `public`, `friends` (abonnés acceptés) et `private` aux morceaux ;
+- nouveaux modèles MongoDB pour les relations de suivi et les blocages ;
+- routes d'envoi, d'acceptation, de suppression et de blocage ;
+- recherche globale de membres ;
+- recherche globale de morceaux publics, accessibles aux abonnés ou partagés ;
+- interface Communauté pour rechercher les membres, consulter abonnés et
+  abonnements, et accepter les demandes de suivi ;
+- sélecteur de visibilité dans le formulaire du profil ;
+- sélecteur de visibilité lors de l'import et dans les métadonnées ;
+- partage privé et révocation définis côté API ;
+- consultation des utilisateurs autorisés sur une piste ;
+- vérification de la visibilité avant l'envoi du fichier audio.
+
+Les suggestions automatiques, l'activité des comptes suivis, les capsules sonores et
+les salles d'écoute restent prévues dans les jalons suivants.
+
+## Vérifications sociales
+
+- `npm test` dans `backend` : 24 tests réussis ;
+- `npm test` dans `frontend-starter` : 51 tests réussis ;
+- `npm run build` dans `frontend-starter` : compilation réussie ;
+- contrat HTTP complété dans `API_CONTRACT.md`;
+- feuille de route mise à jour dans `ROADMAP.md`.
+
+## Interface sociale enrichie
+
+- cloche de notifications compacte avec compteur, liste déroulante et défilement ;
+- demandes de suivi acceptables ou refusables directement depuis la cloche ;
+- notifications lors de la publication publique ou réservée aux abonnés ;
+- mode sombre avec fond brun très foncé conservant le header et les cartes existants ;
+- profil inspiré d'Instagram avec grille des morceaux ;
+- menu photo de profil avec aperçu agrandi, changement et suppression ;
+- paramètres du profil accessibles depuis un engrenage ;
+- paramètres incluant confidentialité, modification du profil, utilisateurs bloqués
+  et déconnexion ;
+- route de profil individuel `/profile/:id`.

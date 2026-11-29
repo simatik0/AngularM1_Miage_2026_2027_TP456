@@ -1,8 +1,20 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { catchError, finalize, map, Observable, of, tap } from 'rxjs';
+import { catchError, finalize, map, Observable, of, Subscription, tap } from 'rxjs';
 import { AuthResponse } from '../models/auth-response.model';
 import { User } from '../models/user.model';
+
+function readStoredToken(): string | null {
+  // localStorage is shared across tabs; the active bearer token must not be.
+  const sessionToken = sessionStorage.getItem('gpc_token');
+  const legacyToken = localStorage.getItem('gpc_token');
+  if (legacyToken) localStorage.removeItem('gpc_token');
+  if (sessionToken) return sessionToken;
+  if (!legacyToken) return null;
+
+  sessionStorage.setItem('gpc_token', legacyToken);
+  return legacyToken;
+}
 
 /** Handles authentication and the current user's profile. */
 @Injectable({ providedIn: 'root' })
@@ -10,11 +22,12 @@ export class AuthService {
   private readonly http = inject(HttpClient);
 
   readonly currentUser = signal<User | null>(null);
-  readonly token = signal<string | null>(localStorage.getItem('gpc_token'));
+  readonly token = signal<string | null>(readStoredToken());
   readonly isAuthenticated = computed(() => this.token() !== null);
   readonly sessionError = signal('');
   readonly avatarUrl = signal<string | null>(null);
   readonly avatarError = signal('');
+  private avatarRequest?: Subscription;
 
   login(email: string, password: string) {
     return this.http
@@ -60,9 +73,9 @@ export class AuthService {
       .pipe(tap((user) => this.currentUser.set(user)));
   }
 
-  updateProfile(name: string, bio: string) {
+  updateProfile(name: string, bio: string, profileVisibility: 'public' | 'private' = 'private') {
     return this.http
-      .put<User>('/api/users/me/profile', { name, bio })
+      .put<User>('/api/users/me/profile', { name, bio, profileVisibility })
       .pipe(tap((user) => this.currentUser.set(user)));
   }
 
@@ -87,6 +100,7 @@ export class AuthService {
   }
 
   loadAvatar(): void {
+    this.avatarRequest?.unsubscribe();
     const user = this.currentUser();
     if (!user?.hasProfileImage) {
       this.releaseAvatar();
@@ -94,16 +108,23 @@ export class AuthService {
     }
 
     const token = this.token();
-    if (!token) return;
+    if (!token) {
+      this.releaseAvatar();
+      return;
+    }
+    const userId = user.id;
     this.avatarError.set('');
-    this.http.get('/api/users/me/avatar', { responseType: 'blob' }).subscribe({
+    this.avatarRequest = this.http.get('/api/users/me/avatar', {
+      responseType: 'blob',
+      params: { v: `${userId}-${Date.now()}` },
+    }).subscribe({
       next: (image) => {
-        if (this.token() !== token) return;
+        if (this.token() !== token || this.currentUser()?.id !== userId) return;
         this.releaseAvatar();
         this.avatarUrl.set(URL.createObjectURL(image));
       },
       error: (error: unknown) => {
-        if (this.token() !== token) return;
+        if (this.token() !== token || this.currentUser()?.id !== userId) return;
         this.releaseAvatar();
         this.avatarError.set('Impossible de charger votre photo de profil.');
         console.error('[AuthService] Erreur de chargement de la photo de profil', error);
@@ -124,6 +145,7 @@ export class AuthService {
 
   clearLocalSession(): void {
     this.releaseAvatar();
+    sessionStorage.removeItem('gpc_token');
     localStorage.removeItem('gpc_token');
     this.token.set(null);
     this.currentUser.set(null);
@@ -131,13 +153,15 @@ export class AuthService {
 
   private storeAuthentication(response: AuthResponse): void {
     this.sessionError.set('');
-    localStorage.setItem('gpc_token', response.token);
+    sessionStorage.setItem('gpc_token', response.token);
     this.token.set(response.token);
     this.currentUser.set(response.user);
     this.loadAvatar();
   }
 
   private releaseAvatar(): void {
+    this.avatarRequest?.unsubscribe();
+    this.avatarRequest = undefined;
     const currentUrl = this.avatarUrl();
     if (currentUrl) URL.revokeObjectURL(currentUrl);
     this.avatarUrl.set(null);

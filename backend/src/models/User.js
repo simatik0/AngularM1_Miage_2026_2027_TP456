@@ -21,6 +21,11 @@ const schema = new mongoose.Schema(
     hasProfileImage: { type: Boolean, default: false },
     profileImage: { type: Buffer, select: false },
     profileImageMimeType: { type: String, select: false },
+    profileVisibility: {
+      type: String,
+      enum: ["public", "private"],
+      default: "private",
+    },
   },
   { timestamps: true },
 );
@@ -60,6 +65,7 @@ schema.methods.toPublic = function () {
     email: this.email,
     bio: this.bio || "",
     hasProfileImage: this.hasProfileImage,
+    profileVisibility: this.profileVisibility || "private",
     createdAt: this.createdAt,
   };
 };

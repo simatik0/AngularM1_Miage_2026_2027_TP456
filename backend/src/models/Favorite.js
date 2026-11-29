@@ -14,6 +14,12 @@ const schema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    visibility: {
+      type: String,
+      enum: ["public", "private"],
+      default: "private",
+      index: true,
+    },
   },
   { timestamps: true },
 );
@@ -27,6 +33,7 @@ schema.methods.toPublic = function () {
     id: this.id,
     userId: String(this.userId),
     trackId: String(this.trackId),
+    visibility: this.visibility || "private",
     createdAt: this.createdAt,
   };
 };

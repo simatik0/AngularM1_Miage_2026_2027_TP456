@@ -27,9 +27,10 @@ describe('Thème du site', () => {
   it('passe en mode clair et garde ce choix au prochain chargement', () => {
     const fixture = TestBed.createComponent(AppComponent);
     TestBed.tick();
-    const toggle = (fixture.nativeElement as HTMLElement).querySelector('.theme-toggle') as HTMLButtonElement;
+    const toggle = (fixture.nativeElement as HTMLElement).querySelector('.header-theme-toggle') as HTMLButtonElement;
     fixture.detectChanges();
-    expect(toggle.textContent).toContain('Clair');
+    expect(toggle.getAttribute('aria-label')).toBe('Activer le thème clair');
+    expect(toggle.querySelector('svg')).not.toBeNull();
 
     toggle.click();
     TestBed.tick();

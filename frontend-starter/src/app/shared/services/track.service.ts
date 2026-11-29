@@ -22,7 +22,13 @@ export class TrackService {
   }
 
   /** Importe un morceau, avec une pochette facultative (JPEG, PNG ou WebP, 2 Mo max). */
-  upload(file: File, title: string, analysis: TrackAnalysis, cover: File | null = null) {
+  upload(
+    file: File,
+    title: string,
+    analysis: TrackAnalysis,
+    cover: File | null = null,
+    visibility: Visibility = 'private',
+  ) {
     const body = new FormData();
     body.append('audio', file);
     if (cover) body.append('cover', cover);
@@ -33,6 +39,7 @@ export class TrackService {
     body.append('genre', '');
     body.append('level', '');
     body.append('waveform', JSON.stringify(analysis.waveform));
+    body.append('visibility', visibility);
     return this.http.post<Track>('/api/tracks', body, {
       observe: 'events',
       reportProgress: true,
@@ -61,6 +68,13 @@ export class TrackService {
 
   delete(id: string) {
     return this.http.delete<void>(`/api/tracks/${id}`);
+  }
+
+  addToLibrary(id: string) {
+    return this.http.post<{ trackId: string; inLibrary: boolean; isOwnedByViewer: boolean }>(
+      `/api/library/${id}`,
+      {},
+    );
   }
 
   updateAnalysis(id: string, analysis: TrackAnalysis) {

@@ -31,9 +31,18 @@ const schema = new mongoose.Schema(
     tuning: { type: String, trim: true, maxlength: 32, default: "" },
     genre: { type: String, trim: true, maxlength: 40, default: "" },
     level: { type: String, enum: ["debutant", "intermediaire", "avance", ""], default: "" },
-    // Privée par défaut. Une piste sans ce champ (créée avant son ajout) est
-    // aussi considérée comme privée : seules les pistes « public » sont partagées.
-    visibility: { type: String, enum: ["private", "public"], default: "private" },
+    visibility: {
+      type: String,
+      enum: ["public", "friends", "private"],
+      default: "private",
+      index: true,
+    },
+    sharedWith: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      index: true,
+    }],
+    // Date utilisée pour trier les pistes publiques dans Découvrir.
     publishedAt: { type: Date, default: null },
     // Pochette facultative : octets et type MIME ne sont jamais renvoyés dans les listes.
     hasCover: { type: Boolean, default: false },
@@ -68,6 +77,7 @@ schema.methods.toPublic = function () {
     level: this.level || "",
     waveform: this.waveform || [],
     visibility: this.visibility || "private",
+    sharedWith: (this.sharedWith || []).map(String),
     publishedAt: this.publishedAt ?? null,
     hasCover: Boolean(this.hasCover),
     createdAt: this.createdAt,

@@ -52,6 +52,7 @@ Ouvrir `http://localhost:4200`. Le compte de démonstration est
 ## Documentation
 
 - [API_CONTRACT.md](API_CONTRACT.md) : routes, authentification et formats échangés ;
+- [ROADMAP.md](ROADMAP.md) : état d'avancement, jalons, fonctionnalités prévues et découpage en Pull Requests ;
 - [ATLAS_SETUP.md](ATLAS_SETUP.md) : configuration de MongoDB Atlas ;
 - [CONSEILS_POUR_UTIISER_ASSISTANT_AI.md](CONSEILS_POUR_UTIISER_ASSISTANT_AI.md) : utiliser correctement un assistant IA, quel que soit l’outil choisi.
 

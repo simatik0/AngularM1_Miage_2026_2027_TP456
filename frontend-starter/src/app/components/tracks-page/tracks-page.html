@@ -29,6 +29,12 @@
         <label for="track-title">Donnez un nom à votre piste <span>OPTIONNEL</span></label>
         <input id="track-title" [formControl]="title" aria-describedby="title-help" />
         <small id="title-help">Laissez vide pour utiliser le nom du fichier.</small>
+        <label for="track-visibility">Visibilité du morceau</label>
+        <select id="track-visibility" [formControl]="form.controls.visibility">
+          <option value="private">Privé</option>
+          <option value="friends">Visible aux abonnés acceptés</option>
+          <option value="public">Public</option>
+        </select>
 
         <label class="file-label" for="audio-file">Votre fichier audio</label>
         <div class="file-drop">
@@ -179,6 +185,9 @@
                   <div class="track-row__identity">
                     <h3 [id]="'track-' + track.id">{{ track.title }}</h3>
                     <p class="filename">{{ track.originalName }}</p>
+                    <small class="track-source">
+                      {{ track.isOwnedByViewer === false ? 'Ajouté à ma bibliothèque' : 'Mon morceau importé' }}
+                    </small>
                   </div>
                   <span class="track-format">{{ formatLabel(track.mimeType) }}</span>
                   <app-visibility-toggle [visibility]="track.visibility" [itemName]="track.title"
@@ -210,12 +219,21 @@
                         <option value="intermediaire">Intermédiaire</option><option value="avance">Avancé</option>
                       </select>
                     </label>
+                    <label>Visibilité
+                      <select formControlName="visibility">
+                        <option value="private">Privé</option>
+                        <option value="friends">Visible aux abonnés acceptés</option>
+                        <option value="public">Public</option>
+                      </select>
+                    </label>
                     @if (metadataError()) { <p class="error" role="alert">{{ metadataError() }}</p> }
                     <button type="submit" [disabled]="metadataSaving()">Enregistrer</button>
                     <button type="button" class="delete-track-button" (click)="cancelMetadataEdit()">Annuler</button>
                   </form>
-                } @else {
+                }                 @else if (track.isOwnedByViewer !== false) {
                   <button type="button" class="metadata-edit-button" (click)="editMetadata(track)">Modifier les infos musicales</button>
+                } @else {
+                  <small class="track-source-note">Les informations et la visibilité sont gérées par l’auteur.</small>
                 }
                 <small class="track-row__date">Ajoutée le <time [attr.datetime]="track.createdAt">{{ track.createdAt | date:'dd MMM yyyy' }}</time> · {{ formatSize(track.size) }}</small>
               </article>
@@ -271,10 +289,12 @@
         @if (playlistError()) { <p class="error" role="alert">{{ playlistError() }}</p> }
       </div>
     </details>
-    <button type="button" role="menuitem" class="track-menu-delete"
-      [disabled]="deletingTrackId() !== null" (click)="delete(track); closeTrackMenu()">
-      {{ deletingTrackId() === track.id ? 'Suppression…' : 'Supprimer' }}
-    </button>
+    @if (track.isOwnedByViewer !== false) {
+      <button type="button" role="menuitem" class="track-menu-delete"
+        [disabled]="deletingTrackId() !== null" (click)="delete(track); closeTrackMenu()">
+        {{ deletingTrackId() === track.id ? 'Suppression…' : 'Supprimer' }}
+      </button>
+    }
   </div>
 }
 

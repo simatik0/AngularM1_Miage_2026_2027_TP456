@@ -11,6 +11,10 @@ import { User } from "../src/models/User.js";
 import { Track } from "../src/models/Track.js";
 import { Playlist } from "../src/models/Playlist.js";
 import { RevokedToken } from "../src/models/RevokedToken.js";
+import { Friendship } from "../src/models/Friendship.js";
+import { Block } from "../src/models/Block.js";
+import { Favorite } from "../src/models/Favorite.js";
+import { Notification } from "../src/models/Notification.js";
 
 let server, base;
 
@@ -52,6 +56,10 @@ test("schémas Mongoose et relation", async () => {
   assert.equal(Track.schema.path("bpm").options.max, 300);
   assert.equal(Track.schema.path("ownerId").options.ref, "User");
   assert.equal(Playlist.schema.path("ownerId").options.ref, "User");
+  assert.equal(t.visibility, "private");
+  assert.deepEqual(t.sharedWith, []);
+  assert.equal(Friendship.schema.path("status").options.default, "pending");
+  assert.equal(Block.schema.path("blockerId").options.ref, "User");
 
   const playlist = new Playlist({
     ownerId: t.ownerId,
@@ -92,6 +100,186 @@ test("schémas Mongoose et relation", async () => {
         index.expiresAt === 1 && options.expireAfterSeconds === 0,
     ),
   );
+});
+
+test("profil privé : expose les informations de base mais masque morceaux et favoris", async () => {
+  const viewerId = new mongoose.Types.ObjectId();
+  const profileId = new mongoose.Types.ObjectId();
+  const originals = {
+    revoked: RevokedToken.exists,
+    blocked: Block.exists,
+    user: User.findById,
+    relationshipExists: Friendship.exists,
+    relationshipFind: Friendship.findOne,
+    relationshipCount: Friendship.countDocuments,
+    tracks: Track.find,
+    favorites: Favorite.find,
+  };
+  const profile = {
+    _id: profileId,
+    toPublic: () => ({
+      id: String(profileId),
+      name: "Profil privé",
+      email: "private@example.com",
+      bio: "Visible pour tout le monde",
+      profileVisibility: "private",
+      hasProfileImage: true,
+      createdAt: new Date().toISOString(),
+    }),
+  };
+  RevokedToken.exists = async () => null;
+  Block.exists = async () => false;
+  User.findById = async () => profile;
+  Friendship.exists = async () => false;
+  Friendship.findOne = () => ({ lean: async () => null });
+  Friendship.countDocuments = async () => 0;
+  Track.find = () => ({ sort: () => ({ select: () => ({ lean: async () => [] }) }) });
+  Favorite.find = () => ({ populate: () => ({ lean: async () => [] }) });
+  const secret = process.env.JWT_SECRET || "development-only-secret";
+  const token = jwt.sign({ sub: String(viewerId) }, secret, { expiresIn: "2h" });
+
+  try {
+    const response = await fetch(`${base}/api/users/${profileId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.name, "Profil privé");
+    assert.equal(body.bio, "Visible pour tout le monde");
+    assert.equal(body.hasProfileImage, true);
+    assert.equal(Object.hasOwn(body, "email"), false);
+    assert.deepEqual(body.tracks, []);
+    assert.deepEqual(body.favorites, []);
+  } finally {
+    RevokedToken.exists = originals.revoked;
+    Block.exists = originals.blocked;
+    User.findById = originals.user;
+    Friendship.exists = originals.relationshipExists;
+    Friendship.findOne = originals.relationshipFind;
+    Friendship.countDocuments = originals.relationshipCount;
+    Track.find = originals.tracks;
+    Favorite.find = originals.favorites;
+  }
+});
+
+test("profil bloqué : renvoie introuvable sans charger ni révéler le profil", async () => {
+  const viewerId = new mongoose.Types.ObjectId();
+  const profileId = new mongoose.Types.ObjectId();
+  const originalRevokedExists = RevokedToken.exists;
+  const originalBlockExists = Block.exists;
+  const originalFindById = User.findById;
+  RevokedToken.exists = async () => null;
+  Block.exists = async () => true;
+  User.findById = async () => {
+    assert.fail("Un profil bloqué ne doit pas être chargé");
+  };
+  const secret = process.env.JWT_SECRET || "development-only-secret";
+  const token = jwt.sign({ sub: String(viewerId) }, secret, { expiresIn: "2h" });
+
+  try {
+    const response = await fetch(`${base}/api/users/${profileId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(response.status, 404);
+    const body = await response.json();
+    assert.equal(body.message, "Utilisateur inconnu");
+    assert.equal(Object.hasOwn(body, "name"), false);
+    assert.equal(Object.hasOwn(body, "bio"), false);
+  } finally {
+    RevokedToken.exists = originalRevokedExists;
+    Block.exists = originalBlockExists;
+    User.findById = originalFindById;
+  }
+});
+
+test("accepter une demande crée seulement un abonnement vers le destinataire", async () => {
+  const recipientId = new mongoose.Types.ObjectId();
+  const requesterId = new mongoose.Types.ObjectId();
+  const originalRevokedExists = RevokedToken.exists;
+  const originalBlockExists = Block.exists;
+  const originalFindOne = Friendship.findOne;
+  const originalFriendshipCreate = Friendship.create;
+  const originalNotificationDelete = Notification.deleteMany;
+  let relation;
+  RevokedToken.exists = async () => null;
+  Block.exists = async () => false;
+  Friendship.findOne = (filter) => {
+    assert.deepEqual(filter, {
+      requesterId: String(requesterId),
+      recipientId: String(recipientId),
+      status: "pending",
+    });
+    relation = {
+      id: "request-relation-id",
+      requesterId,
+      recipientId,
+      status: "pending",
+      save: async function () {
+        this.status = "accepted";
+      },
+    };
+    return Promise.resolve(relation);
+  };
+  Friendship.create = async () => {
+    assert.fail("Accepter un abonné ne doit pas créer un suivi en retour");
+  };
+  Notification.deleteMany = async (filter) => {
+    assert.deepEqual(filter, {
+      recipientId: String(recipientId),
+      actorId: String(requesterId),
+      type: "friend_request",
+      resourceId: relation.id,
+    });
+    return { deletedCount: 1 };
+  };
+  const secret = process.env.JWT_SECRET || "development-only-secret";
+  const token = jwt.sign({ sub: String(recipientId) }, secret, { expiresIn: "2h" });
+
+  try {
+    const response = await fetch(`${base}/api/friends/${requesterId}/accept`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).status, "accepted");
+    assert.equal(relation.status, "accepted");
+    assert.equal(String(relation.requesterId), String(requesterId));
+    assert.equal(String(relation.recipientId), String(recipientId));
+  } finally {
+    RevokedToken.exists = originalRevokedExists;
+    Block.exists = originalBlockExists;
+    Friendship.findOne = originalFindOne;
+    Friendship.create = originalFriendshipCreate;
+    Notification.deleteMany = originalNotificationDelete;
+  }
+});
+
+test("se désabonner supprime uniquement son propre suivi", async () => {
+  const requesterId = new mongoose.Types.ObjectId();
+  const recipientId = new mongoose.Types.ObjectId();
+  const originalRevokedExists = RevokedToken.exists;
+  const originalDeleteOne = Friendship.deleteOne;
+  RevokedToken.exists = async () => null;
+  Friendship.deleteOne = async (filter) => {
+    assert.deepEqual(filter, {
+      requesterId: String(requesterId),
+      recipientId: String(recipientId),
+    });
+    return { deletedCount: 1 };
+  };
+  const secret = process.env.JWT_SECRET || "development-only-secret";
+  const token = jwt.sign({ sub: String(requesterId) }, secret, { expiresIn: "2h" });
+
+  try {
+    const response = await fetch(`${base}/api/friends/${recipientId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(response.status, 204);
+  } finally {
+    RevokedToken.exists = originalRevokedExists;
+    Friendship.deleteOne = originalDeleteOne;
+  }
 });
 
 test("mise à jour authentifiée des analyses et métadonnées musicales", async () => {
@@ -204,6 +392,7 @@ test("photo de profil est stockée et renvoyée depuis MongoDB", async () => {
     });
     assert.equal(image.status, 200);
     assert.equal(image.headers.get("content-type"), "image/png");
+    assert.equal(image.headers.get("cache-control"), "no-store");
     assert.equal(await image.text(), "profile photo");
   } finally {
     User.findById = originalFindById;

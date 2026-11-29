@@ -6,6 +6,9 @@ import { Writable } from "node:stream";
 import { createApp } from "../src/app.js";
 import { Track } from "../src/models/Track.js";
 import { RevokedToken } from "../src/models/RevokedToken.js";
+import { Block } from "../src/models/Block.js";
+import { Friendship } from "../src/models/Friendship.js";
+import { User } from "../src/models/User.js";
 import { detectImageType, MAX_COVER_SIZE } from "../src/cover-image.js";
 
 let server, base;
@@ -147,19 +150,27 @@ test("POST /api/tracks refuse une fausse image, un mauvais format ou une pochett
 
 test("GET /api/tracks/:id/cover : réservé au propriétaire ou à un morceau public", async (t) => {
   const viewer = id();
+  const owner = id();
   const trackId = id();
-  const filters = [];
-  stub(t, Track, "findOne", (filter) => {
-    filters.push(filter);
-    return { select: async () => ({ coverImage: PNG, coverMimeType: "image/png" }) };
-  });
+  stub(t, Track, "findById", () => ({
+    select: async () => ({
+      _id: trackId,
+      ownerId: owner,
+      visibility: "public",
+      coverImage: PNG,
+      coverMimeType: "image/png",
+    }),
+  }));
+  stub(t, Block, "exists", async () => false);
+  stub(t, Friendship, "exists", async () => false);
+  stub(t, User, "findById", () => ({
+    select: async () => ({ profileVisibility: "public" }),
+  }));
   const response = await fetch(`${base}/api/tracks/${trackId}/cover`, { headers: headers(viewer) });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("content-type"), "image/png");
   assert.ok(Buffer.from(await response.arrayBuffer()).equals(PNG));
-  assert.deepEqual(filters[0].$or, [{ ownerId: String(viewer) }, { visibility: "public" }]);
-
-  Track.findOne = () => ({ select: async () => null });
+  Track.findById = () => ({ select: async () => null });
   assert.equal((await fetch(`${base}/api/tracks/${trackId}/cover`, { headers: headers(viewer) })).status, 404);
 });
 
