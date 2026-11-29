@@ -26,7 +26,7 @@ try {
 }
 
 // Ce secret reste côté serveur. Il ne doit jamais être copié dans Angular.
-const SECRET = process.env.JWT_SECRET || "tp1-development-secret";
+const SECRET = process.env.JWT_SECRET || "development-only-secret";
 
 // La taille maximale d'un fichier audio est de 25 Mo. Les fichiers plus gros
 // sont refusés par Multer avant d'être écrits sur le disque.

@@ -1,8 +1,16 @@
-<section class="card auth-card">
+<section class="auth-layout">
+  <div class="auth-story">
+    <p class="eyebrow">RETROSOUND RECORDS</p>
+    <h2>Chaque disque a son histoire.</h2>
+    <p>Retrouvez votre collection, vos coups de cœur et les morceaux qui vous accompagnent.</p>
+    <span class="auth-story__note">ÉCOUTEZ · COLLECTIONNEZ · RECOMMENCEZ</span>
+    <div class="auth-record" aria-hidden="true"><span>RS</span></div>
+  </div>
+  <section class="card auth-card">
   <span class="auth-mark" aria-hidden="true">♪</span>
-  <p class="eyebrow">VOTRE STUDIO VOUS ATTEND</p>
-  <h1>Ravi de vous<br />revoir<span class="heading-period">.</span></h1>
-  <p class="auth-intro">Connectez-vous pour retrouver vos morceaux et reprendre là où vous en étiez.</p>
+  <p class="eyebrow">HEUREUX DE VOUS RETROUVER</p>
+  <h1>Votre collection<br />vous attend<span class="heading-period">.</span></h1>
+  <p class="auth-intro">Connectez-vous pour retrouver vos morceaux et reprendre votre écoute.</p>
   <form [formGroup]="form" (ngSubmit)="submit()">
     <label>Email<input type="email" formControlName="email" autocomplete="email" placeholder="vous@exemple.fr" /></label>
     @if (form.controls.email.touched && form.controls.email.invalid) {
@@ -18,10 +26,11 @@
     @if (form.controls.password.touched && form.controls.password.hasError('required')) {
       <p class="error">Le mot de passe est obligatoire.</p>
     }
-    <button class="button--wide" type="submit">Entrer dans mon studio <span aria-hidden="true">→</span></button>
+    <button class="button--wide" type="submit">Retrouver ma collection <span aria-hidden="true">→</span></button>
   </form>
   @if (error()) {
     <p class="error">{{ error() }}</p>
   }
   <p class="auth-switch">Pas encore de compte ? <a routerLink="/register">Créer mon espace</a></p>
+  </section>
 </section>

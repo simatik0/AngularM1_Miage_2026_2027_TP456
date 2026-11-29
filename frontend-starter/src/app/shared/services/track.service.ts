@@ -10,7 +10,7 @@ export interface Playlist {
   createdAt: string;
 }
 
-/** Encapsulates all HTTP operations for backing tracks. */
+/** Encapsulates HTTP operations for audio tracks and playlists. */
 @Injectable({ providedIn: 'root' })
 export class TrackService {
   private readonly http = inject(HttpClient);

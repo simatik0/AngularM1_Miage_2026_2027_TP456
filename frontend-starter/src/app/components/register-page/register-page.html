@@ -1,8 +1,16 @@
-<section class="card auth-card">
+<section class="auth-layout">
+  <div class="auth-story">
+    <p class="eyebrow">BIENVENUE CHEZ RETROSOUND</p>
+    <h2>La musique mérite sa place.</h2>
+    <p>Construisez une collection à votre image et gardez vos morceaux préférés à portée d’écoute.</p>
+    <span class="auth-story__note">UN ESPACE POUR LES MÉLOMANES</span>
+    <div class="auth-record" aria-hidden="true"><span>RS</span></div>
+  </div>
+  <section class="card auth-card">
   <span class="auth-mark" aria-hidden="true">♪</span>
-  <p class="eyebrow">COMMENCEZ VOTRE SESSION</p>
-  <h1>Votre musique,<br />votre espace<span class="heading-period">.</span></h1>
-  <p class="auth-intro">Créez votre compte et rassemblez vos backing tracks au même endroit.</p>
+  <p class="eyebrow">VOTRE CARNET MUSICAL</p>
+  <h1>Créez votre<br />collection<span class="heading-period">.</span></h1>
+  <p class="auth-intro">Ouvrez votre espace et rassemblez vos morceaux favoris.</p>
   <form [formGroup]="form" (ngSubmit)="submit()">
     <label>Nom<input formControlName="name" autocomplete="name" placeholder="Votre nom" /></label>
     @if (form.controls.name.touched && form.controls.name.invalid) {
@@ -40,4 +48,5 @@
     <p class="error">{{ error() }}</p>
   }
   <p class="auth-switch">Déjà parmi nous ? <a routerLink="/login">Se connecter</a></p>
+  </section>
 </section>

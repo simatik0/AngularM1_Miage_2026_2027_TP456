@@ -114,7 +114,7 @@ test("mise à jour authentifiée des analyses et métadonnées musicales", async
     return { toPublic: () => ({ id: String(trackId), ...expected }) };
   };
   RevokedToken.exists = async () => null;
-  const secret = process.env.JWT_SECRET || "tp1-development-secret";
+  const secret = process.env.JWT_SECRET || "development-only-secret";
   const value = jwt.sign({ sub: String(ownerId) }, secret, { expiresIn: "2h" });
 
   try {
@@ -138,7 +138,7 @@ test("refuse une forme d'onde invalide et nettoie le fichier audio temporaire", 
   const originalExists = RevokedToken.exists;
   const ownerId = new mongoose.Types.ObjectId();
   RevokedToken.exists = async () => null;
-  const secret = process.env.JWT_SECRET || "tp1-development-secret";
+  const secret = process.env.JWT_SECRET || "development-only-secret";
   const value = jwt.sign({ sub: String(ownerId) }, secret, { expiresIn: "2h" });
   const uploadsPath = path.resolve("data/uploads");
   const before = await fsPromises.readdir(uploadsPath);
@@ -182,7 +182,7 @@ test("photo de profil est stockée et renvoyée depuis MongoDB", async () => {
     ? Promise.resolve(user)
     : { select: async () => user };
   RevokedToken.exists = async () => null;
-  const secret = process.env.JWT_SECRET || "tp1-development-secret";
+  const secret = process.env.JWT_SECRET || "development-only-secret";
   const value = jwt.sign({ sub: String(ownerId) }, secret, { expiresIn: "2h" });
 
   try {
@@ -222,7 +222,7 @@ test("logout révoque le JWT et interdit sa réutilisation", async () => {
     return { acknowledged: true, upsertedCount: 1 };
   };
 
-  const secret = process.env.JWT_SECRET || "tp1-development-secret";
+  const secret = process.env.JWT_SECRET || "development-only-secret";
   const value = jwt.sign(
     { sub: new mongoose.Types.ObjectId().toString(), email: "test@example.com" },
     secret,
@@ -258,7 +258,7 @@ test("suppression authentifiée efface la piste MongoDB et le fichier audio", as
   const audioPath = path.resolve("data/uploads", storedName);
   const track = { _id: trackId, id: String(trackId), storedName };
   const filter = { _id: trackId, ownerId: String(ownerId) };
-  const secret = process.env.JWT_SECRET || "tp1-development-secret";
+  const secret = process.env.JWT_SECRET || "development-only-secret";
   const value = jwt.sign({ sub: String(ownerId) }, secret, { expiresIn: "2h" });
 
   Track.findOne = (query) => {
@@ -302,7 +302,7 @@ test("restaure le fichier audio si la suppression MongoDB échoue", async () => 
   const storedName = `${crypto.randomUUID()}.mp3`;
   const audioPath = path.resolve("data/uploads", storedName);
   const track = { _id: trackId, id: String(trackId), storedName };
-  const secret = process.env.JWT_SECRET || "tp1-development-secret";
+  const secret = process.env.JWT_SECRET || "development-only-secret";
   const value = jwt.sign({ sub: String(ownerId) }, secret, { expiresIn: "2h" });
 
   Track.findOne = () => ({ select: async () => track });
@@ -340,7 +340,7 @@ test("stocke un upload audio dans GridFS et le restitue avec l'autorisation du p
   const files = new Map();
   const ownerId = new mongoose.Types.ObjectId();
   const trackId = new mongoose.Types.ObjectId();
-  const secret = process.env.JWT_SECRET || "tp1-development-secret";
+  const secret = process.env.JWT_SECRET || "development-only-secret";
   const value = jwt.sign({ sub: String(ownerId) }, secret, { expiresIn: "2h" });
 
   class FakeGridFSBucket {

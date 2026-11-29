@@ -347,13 +347,12 @@ scripts qui donnent à un assistant une procédure spécialisée. Ils peuvent
 servir, par exemple, à produire un document, vérifier un format, analyser un
 jeu de données ou suivre un workflow particulier.
 
-Les skills ne seront pas utilisés dans les TP1, TP2 et TP3. Ils seront introduits
-ultérieurement, lorsque nous aurons étudié les assistants et les workflows plus
-avancés. Pour ces trois TP, concentrez-vous sur :
+Les skills pourront être introduits lorsque nous étudierons les assistants et
+les workflows plus avancés. Pour travailler sur ce dépôt, concentrez-vous sur :
 
 - les instructions du projet (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) ;
 - le code réellement présent dans le dépôt ;
-- `API_CONTRACT.md` et les sujets ;
+- `API_CONTRACT.md` et la documentation disponible ;
 - les tests, le build, les logs et l’onglet Network.
 
 N’installez pas un skill inconnu simplement parce qu’un assistant le propose.

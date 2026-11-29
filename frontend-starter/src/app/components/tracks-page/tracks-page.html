@@ -1,18 +1,18 @@
 <section aria-labelledby="library-title">
   <div class="hero">
     <div class="hero-copy">
-      <p class="eyebrow"><span class="live-dot"></span> VOTRE STUDIO PERSONNEL</p>
-      <h1 id="library-title">Le son de<br /><span>votre prochaine session.</span></h1>
-      <p>Retrouvez vos backing tracks, importez vos idées et lancez-vous.</p>
+      <p class="eyebrow"><span class="live-dot"></span> RETROSOUND RECORDS · VOTRE COLLECTION</p>
+      <h1 id="library-title">La musique<br />au rythme<br /><span>de vos envies.</span></h1>
+      <p>Importez, organisez et retrouvez les morceaux qui vous accompagnent.</p>
     </div>
     <div class="hero-note" aria-hidden="true">
       <span class="hero-note__halo"></span>
-      <span class="hero-note__symbol">♪</span>
-      <span class="hero-note__caption">MAKE SOME<br />NOISE</span>
+      <span class="hero-note__symbol">RS</span>
+      <span class="hero-note__caption">SIDE A<br />SIDE B</span>
     </div>
     <div class="hero-meta">
       <span><b>{{ tracks().length }}</b> piste{{ tracks().length === 1 ? '' : 's' }} affichée{{ tracks().length === 1 ? '' : 's' }}</span>
-      <span><i></i> VOTRE ESPACE AUDIO</span>
+      <span><i></i> VOTRE COLLECTION MUSICALE</span>
     </div>
   </div>
 
@@ -69,8 +69,8 @@
       <div class="library-heading">
         <div>
           <p class="eyebrow">VOTRE COLLECTION</p>
-          <h2 id="tracks-title">Toutes vos pistes<span class="heading-period">.</span></h2>
-          <p class="library-subtitle">Vos morceaux, prêts à vous accompagner.</p>
+          <h2 id="tracks-title">Tous vos morceaux<span class="heading-period">.</span></h2>
+          <p class="library-subtitle">À écouter, classer et retrouver.</p>
         </div>
         <button class="button--refresh" type="button" (click)="load()" [disabled]="loading()">
           <span aria-hidden="true">↻</span> Actualiser
@@ -151,7 +151,7 @@
                     [attr.aria-label]="favorites().includes(track.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'">
                     {{ favorites().includes(track.id) ? '♥' : '♡' }}
                   </button>
-                  <span class="track-row__play" aria-hidden="true">♫</span>
+                  <span class="album-art" aria-hidden="true"><span>RS</span></span>
                   <div class="track-row__identity">
                     <h3 [id]="'track-' + track.id">{{ track.title }}</h3>
                     <p class="filename">{{ track.originalName }}</p>
@@ -201,7 +201,7 @@
                   <p>Essayez un autre titre ou désactivez le filtre favoris.</p>
                 } @else {
                   <h3>Votre collection commence ici</h3>
-                  <p>Aucune piste pour le moment. Importez votre première backing track pour la retrouver dans votre studio.</p>
+                  <p>Aucune piste pour le moment. Importez votre premier morceau pour commencer votre collection.</p>
                 }
               </div>
             }

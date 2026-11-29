@@ -1,4 +1,4 @@
-# Contrat HTTP - TP1
+# Contrat HTTP
 
 Base : `/api`. Sauf inscription et connexion, envoyer `Authorization: Bearer <token>`.
 

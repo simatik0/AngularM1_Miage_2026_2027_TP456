@@ -11,7 +11,7 @@ import { AudioAnalysisService } from '../../shared/services/audio-analysis.servi
 import { AudioPlayerComponent } from '../audio-player/audio-player';
 import { TracksPageComponent } from './tracks-page';
 
-describe('Bibliothèque TD2 et TD3 (API simulée)', () => {
+describe('Bibliothèque (API simulée)', () => {
   let fixture: ComponentFixture<TracksPageComponent>;
   let component: TracksPageComponent;
   let http: HttpTestingController;

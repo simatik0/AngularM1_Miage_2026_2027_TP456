@@ -17,7 +17,7 @@ export class AppComponent {
   readonly auth = inject(AuthService);
   readonly logoutError = signal('');
   readonly profileMenuOpen = signal(false);
-  readonly theme = signal<Theme>('dark');
+  readonly theme = signal<Theme>('light');
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly pageContainer = viewChild<ElementRef<HTMLElement>>('pageContainer');

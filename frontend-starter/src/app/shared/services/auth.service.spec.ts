@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from './auth.service';
 import { authInterceptor } from '../interceptors/auth.interceptor';
 
-describe('Authentification TP1 (API simulée)', () => {
+describe('Authentification (API simulée)', () => {
   let auth: AuthService;
   let http: HttpTestingController;
   const navigateByUrl = vi.fn().mockResolvedValue(true);
