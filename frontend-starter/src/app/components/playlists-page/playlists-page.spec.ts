@@ -61,7 +61,7 @@ describe('PlaylistsPageComponent', () => {
     });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Vos playlists');
+    expect(fixture.nativeElement.textContent).toContain('Les playlists');
     expect(fixture.nativeElement.textContent).toContain('Répétition');
     expect(fixture.nativeElement.textContent).toContain('Blues');
     (fixture.nativeElement.querySelector('.playlist-track') as HTMLButtonElement).click();
@@ -82,7 +82,7 @@ describe('PlaylistsPageComponent', () => {
     });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Aucune playlist');
+    expect(fixture.nativeElement.textContent).toContain('Aucune sélection');
     expect(fixture.componentInstance.tracks()).toHaveLength(2);
   });
 });

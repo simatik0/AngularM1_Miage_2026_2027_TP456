@@ -1,11 +1,11 @@
-  # Préparation MongoDB Atlas - TP1
+  # Préparation de MongoDB Atlas
 
 Cette partie est réalisée une fois par binôme. Ne copiez jamais l'URI dans Angular, Git, une capture d'écran ou un prompt envoyé à un agent IA.
 
 ## 1. Créer le cluster
 
 1. Créez un compte sur MongoDB Atlas (https://www.mongodb.com/  )
-2. Créez un projet nommé `Guitar Practice Cloud`. Il se peut que vous deviez d'abord créer une organisation puis un projet dans l'organisation.
+2. Créez un projet MongoDB Atlas. Il se peut que vous deviez d'abord créer une organisation puis un projet dans l'organisation.
 3. Déployez un cluster gratuit.
 4. Attendez que son état permette la connexion.
 
@@ -44,7 +44,7 @@ cp .env.example .env
 
 Et remplacez l'URI de connexion par celui que vous avez généré dans l'étape 4, ou dans atlas-credentials.env que vous aurez téléchargé dans l'étape 1. Attention, so vous aviez créé un utilisateur custom dans l'étape 2, il faudra mettre son login et son password. Vous remplacerez bien sur <user> et <password> par les login et password. Attention, NE PAS LAISSER les signes inférieur et supérieur.
 
-IMPORTANT: juste avant le ? dans l'URI, vous ajouterez le nom de la base de données. On prendra par exemple guitar-practice-cloud, l'URI doit donc ressembler à mongodb+srv://<user>:<db_password>@cluster0.l7fl28o.mongodb.net/guitar-practice-cloud?appName=Cluster0
+IMPORTANT: juste avant le ? dans l'URI, vous ajouterez le nom de la base de données. On prendra par exemple `music-library`, l'URI doit donc ressembler à `mongodb+srv://<user>:<db_password>@cluster0.l7fl28o.mongodb.net/music-library?appName=Cluster0`
 
 Remplacez les trois marqueurs de l'URI et choisissez une valeur locale longue pour `JWT_SECRET`. Vérifiez avec `git status` que `.env` n'apparaît pas parmi les fichiers à versionner.
 
@@ -63,9 +63,9 @@ Les métadonnées et les fichiers audio sont conservés dans MongoDB Atlas. Les 
 
 Chaque instance du backend doit être configurée avec le même `MONGODB_URI` et `JWT_SECRET`. Pour le compte démo, connectez-vous avec `demo@example.com` sur chaque appareil ; les pistes restent privées à ce compte.
 
-Retournez sur la page web de mongodb.com et cliquez le bouton "browse collections" qui est dans l'affichage du cluster. Ca doit vous mener vers un écran ou sur la gauche vous pouvez ouvrir le contenu de "cluster0", et vous devriez voir dans la liste qui s'affiche en dessous plusieurs bases de données dont guitar-practice-cloud. Si vous l'ouvre vous verrez à l'intérieur deux collections : tracks et users. Ce sont l'équivalent des tables dans une BD relationnelle. Cliquez sur "users" et vous devriez voir un user qui a été créé par défaut, qui a pour nom "demo". Vous pourrez voir son nom en clair dans le code source du back-end (fichier server.js)
+Retournez sur la page web de mongodb.com et cliquez le bouton "browse collections" qui est dans l'affichage du cluster. Ca doit afficher la base `music-library` avec les collections `tracks` et `users`. Ce sont l'équivalent des tables dans une BD relationnelle. La collection `users` contient notamment le compte de démonstration `demo@example.com`.
 
-Une fois que tout cela a fonctionné, vous pourrez lancer le front-end angular qui vous est fourni. Retournez dans le fichier `SUJET_ETUDIANT.md`
+Une fois que tout cela a fonctionné, vous pourrez lancer le frontend Angular.
 
 ## Diagnostic rapide
 

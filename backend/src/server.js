@@ -20,9 +20,7 @@ try {
   // Le `then` rend le succès visible dans les logs.
   await mongoose.connect(uri).then(() => {
     console.log("[startup] Connecté à MongoDB Atlas");
-    console.log(
-      "[startup] La base guitar-practice-cloud est prête à recevoir des données",
-    );
+    console.log("[startup] La base de données est prête à recevoir des données");
     console.log(`[startup] Vérification : http://localhost:${port}/api/health`);
   });
 } catch (error) {
@@ -59,7 +57,7 @@ try {
 }
 
 const server = createApp().listen(port, () => {
-  console.log(`Guitar Practice Cloud API: http://localhost:${port}/api/health`);
+  console.log(`API: http://localhost:${port}/api/health`);
 });
 
 // Le callback `error` couvre notamment un port déjà utilisé.

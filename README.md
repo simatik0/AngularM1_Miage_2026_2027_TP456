@@ -1,7 +1,13 @@
-# Guitar Practice Cloud — package étudiant
+# RetroSound Records
 
-Ce dépôt contient uniquement les ressources nécessaires aux trois TP :
-`backend/` et `frontend-starter/`, ainsi que les sujets et documents utiles.
+RetroSound Records est une plateforme musicale en construction, pensée autour
+des collections de morceaux et du partage entre mélomanes. Le prototype actuel
+permet de gérer un compte, importer des fichiers audio privés, les écouter et
+les organiser en playlists.
+
+Les prochaines étapes prévues sont la découverte et la recherche de fichiers
+publics, puis le partage privé entre amis avec contrôle des accès. Ces fonctions
+ne sont pas encore implémentées.
 
 ## Prérequis
 
@@ -11,7 +17,7 @@ Ce dépôt contient uniquement les ressources nécessaires aux trois TP :
 - Un IDE de qualité
 - Recommandé : un abonnement à un 
 
-Consulter [ATLAS_SETUP.md](ATLAS_SETUP.md) pour créer la base de données.
+Consulter [ATLAS_SETUP.md](ATLAS_SETUP.md) pour configurer MongoDB Atlas.
 
 ## Démarrer le backend
 
@@ -43,13 +49,10 @@ npm start
 Ouvrir `http://localhost:4200`. Le compte de démonstration est
 `demo@example.com` / `Demo1234!`.
 
-## Documents de travail
+## Documentation
 
-- [SUJET_ETUDIANT_TP1.md](SUJET_ETUDIANT_TP1.md), [SUJET_ETUDIANT_TP2.md](SUJET_ETUDIANT_TP2.md) et [SUJET_ETUDIANT_TP3.md](SUJET_ETUDIANT_TP3.md) : missions des trois séances ;
-- [API_CONTRACT.md](API_CONTRACT.md) : endpoints, authentification et formats échangés ;
-- [RAPPORT_IA_MODELE.md](RAPPORT_IA_MODELE.md) : modèle de compte rendu.
-- [preuves/tp3/verification.md](preuves/tp3/verification.md) : résultats et étapes de vérification du TD3.
-- [TD2_EXPLICATIONS.md](TD2_EXPLICATIONS.md) : réalisation du TD2, explications du code et réponses sur l’audio ; [vérifications et captures](preuves/tp2/verification.md).
+- [API_CONTRACT.md](API_CONTRACT.md) : routes, authentification et formats échangés ;
+- [ATLAS_SETUP.md](ATLAS_SETUP.md) : configuration de MongoDB Atlas ;
 - [CONSEILS_POUR_UTIISER_ASSISTANT_AI.md](CONSEILS_POUR_UTIISER_ASSISTANT_AI.md) : utiliser correctement un assistant IA, quel que soit l’outil choisi.
 
 Le backend contient également ses propres consignes pour les assistants :
@@ -60,6 +63,5 @@ Node.js, Express, Mongoose, MongoDB, l’authentification, Multer, les uploads,
 les logs et les tests.
 
 Les fichiers audio présents dans `frontend-starter/fichiers-audio-de-test/` sont
-des fixtures fournies pour les essais. Aucun fichier uploadé, dossier de
-dépendances (`node_modules`), fichier `.env` ou identifiant local n’est inclus.
-# AngularM1_Miage_2026_2027_TP123bis
+des fixtures fournies pour les essais. Aucun fichier uploadé, dossier de dépendances (`node_modules`), fichier `.env`
+ou identifiant local n’est inclus.

@@ -1,9 +1,9 @@
 <section class="playlists-page" aria-labelledby="playlists-title">
   <header class="page-heading">
     <div>
-      <p class="eyebrow">VOTRE COLLECTION</p>
-      <h1 id="playlists-title">Vos playlists<span>.</span></h1>
-      <p>Retrouvez ici toutes vos sélections musicales.</p>
+      <p class="eyebrow">VOS SÉLECTIONS</p>
+      <h1 id="playlists-title">Les playlists<span>.</span></h1>
+      <p>Des morceaux réunis pour chaque humeur et chaque moment.</p>
     </div>
     <button type="button" class="refresh-button" (click)="load()" [disabled]="loading()">Actualiser</button>
   </header>
@@ -20,6 +20,7 @@
         <article class="playlist-card">
           <header class="playlist-card__heading">
             <div>
+              <span class="playlist-art" aria-hidden="true"><span>RS</span></span>
               <h2>{{ playlist.name }}</h2>
               <p>{{ playlist.trackIds.length }} piste{{ playlist.trackIds.length === 1 ? '' : 's' }}</p>
             </div>
@@ -35,6 +36,7 @@
               @for (track of tracksFor(playlist); track track.id) {
                 <li>
                   <button type="button" class="playlist-track" (click)="play(track)">
+                    <span class="playlist-track__art" aria-hidden="true"><span>RS</span></span>
                     <span aria-hidden="true">▶</span>
                     <span>{{ track.title }}</span>
                     <small>{{ track.originalName }}</small>
@@ -53,7 +55,7 @@
   } @else {
     <div class="empty-state">
       <span aria-hidden="true">♫</span>
-      <h2>Aucune playlist pour le moment</h2>
+      <h2>Aucune sélection pour le moment</h2>
       <p>Depuis la bibliothèque, faites un clic droit sur une piste pour l’ajouter à une playlist.</p>
       <a routerLink="/tracks">Aller à la bibliothèque</a>
     </div>
