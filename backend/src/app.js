@@ -6,9 +6,11 @@ import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import mongoose from "mongoose";
 import { User } from "./models/User.js";
 import { Track } from "./models/Track.js";
 import { Playlist } from "./models/Playlist.js";
+import { Favorite } from "./models/Favorite.js";
 import { RevokedToken } from "./models/RevokedToken.js";
 import { getAudioBucket, storeAudioFile } from "./audio-storage.js";
 
@@ -682,13 +684,135 @@ export function createApp() {
     }
   });
 
-  /** Envoie le contenu binaire d'une piste après vérification de sa propriété. */
+  /** Retourne la liste des morceaux favoris de l'utilisateur connecté. */
+  app.get("/api/favorites", auth, async (req, res, next) => {
+    try {
+      const favorites = await Favorite.find({ userId: req.auth.sub })
+        .sort({ createdAt: -1 })
+        .populate("trackId")
+        .lean();
+
+      const items = favorites
+        .filter((fav) => fav.trackId != null)
+        .map((fav) => {
+          const track = fav.trackId;
+          return {
+            id: String(track._id),
+            ownerId: String(track.ownerId),
+            title: track.title,
+            originalName: track.originalName,
+            mimeType: track.mimeType,
+            size: track.size,
+            bpm: track.bpm ?? null,
+            key: track.key || "",
+            tuning: track.tuning || "",
+            genre: track.genre || "",
+            level: track.level || "",
+            waveform: track.waveform || [],
+            createdAt: track.createdAt,
+            favoritedAt: fav.createdAt,
+          };
+        });
+
+      console.log(`[favorites] ${items.length} favori(s) retourné(s) pour ${req.auth.sub}`);
+      return res.json(items);
+    } catch (error) {
+      console.error("[favorites] Erreur de lecture des favoris", error);
+      return next(error);
+    }
+  });
+
+  /** Retourne uniquement les identifiants de pistes favorites pour optimiser l'affichage de la bibliothèque. */
+  app.get("/api/favorites/ids", auth, async (req, res, next) => {
+    try {
+      const favorites = await Favorite.find({ userId: req.auth.sub })
+        .select("trackId -_id")
+        .lean();
+      return res.json(favorites.map((fav) => String(fav.trackId)));
+    } catch (error) {
+      console.error("[favorites] Erreur de lecture des IDs de favoris", error);
+      return next(error);
+    }
+  });
+
+  /** Ajoute une piste aux favoris de l'utilisateur connecté. */
+  async function handleAddFavorite(req, res, next) {
+    try {
+      const trackId = req.params.trackId || req.body?.trackId;
+      if (!trackId || !mongoose.isValidObjectId(trackId)) {
+        return res.status(400).json({ message: "Identifiant de piste invalide" });
+      }
+
+      const track = await Track.findById(trackId);
+      if (!track) {
+        return res.status(404).json({ message: "Piste inconnue" });
+      }
+
+      const favorite = await Favorite.findOneAndUpdate(
+        { userId: req.auth.sub, trackId },
+        { $setOnInsert: { userId: req.auth.sub, trackId } },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      );
+
+      console.log(`[favorites] Piste ${trackId} ajoutée aux favoris de ${req.auth.sub}`);
+      return res.status(201).json(favorite.toPublic());
+    } catch (error) {
+      console.error("[favorites] Erreur d’ajout de favori", error);
+      return next(error);
+    }
+  }
+
+  app.post("/api/favorites", auth, handleAddFavorite);
+  app.post("/api/favorites/:trackId", auth, handleAddFavorite);
+
+  /** Retire une piste des favoris de l'utilisateur connecté. */
+  app.delete("/api/favorites/:trackId", auth, async (req, res, next) => {
+    try {
+      const trackId = req.params.trackId;
+      if (!trackId || !mongoose.isValidObjectId(trackId)) {
+        return res.status(400).json({ message: "Identifiant de piste invalide" });
+      }
+
+      const result = await Favorite.deleteOne({
+        userId: req.auth.sub,
+        trackId,
+      });
+
+      if (result.deletedCount === 0) {
+        return res.status(404).json({ message: "Favori introuvable" });
+      }
+
+      console.log(`[favorites] Piste ${trackId} retirée des favoris de ${req.auth.sub}`);
+      return res.status(204).end();
+    } catch (error) {
+      console.error(`[favorites] Erreur de suppression de favori ${req.params.trackId}`, error);
+      return next(error);
+    }
+  });
+
+  /** Envoie le contenu binaire d'une piste après vérification de sa propriété ou de sa présence en favori. */
   app.get("/api/tracks/:id/audio", auth, async (req, res, next) => {
     try {
-      const track = await Track.findOne({
+      // Vérification d'abord si la piste appartient à l'utilisateur
+      let track = await Track.findOne({
         _id: req.params.id,
         ownerId: req.auth.sub,
       }).select("+storedName +audioFileId");
+
+      // Si l'utilisateur n'est pas le propriétaire, vérifier s'il a mis cette piste en favori
+      if (!track && mongoose.isValidObjectId(req.params.id)) {
+        try {
+          const isFav = await Favorite.exists({
+            trackId: req.params.id,
+            userId: req.auth.sub,
+          });
+          if (isFav) {
+            track = await Track.findById(req.params.id).select("+storedName +audioFileId");
+          }
+        } catch {
+          // Si Favorite.exists échoue (ex. mock dans un test), track reste null
+        }
+      }
 
       if (!track) {
         console.warn(`[tracks] Audio introuvable ou interdit : ${req.params.id}`);
@@ -760,6 +884,13 @@ export function createApp() {
             message: "La piste est supprimée, mais le fichier audio n’a pas pu être effacé de MongoDB",
           });
         }
+        if (mongoose.connection.readyState === 1) {
+          try {
+            await Favorite.deleteMany({ trackId: track._id });
+          } catch (favErr) {
+            console.warn(`[tracks] Nettoyage favoris ignoré ou échoué pour ${track.id}`, favErr?.message);
+          }
+        }
         console.log(`[tracks] Piste et audio GridFS supprimés : ${track.id}`);
         return res.status(204).end();
       }
@@ -819,6 +950,13 @@ export function createApp() {
         }
       }
 
+      if (mongoose.connection.readyState === 1) {
+        try {
+          await Favorite.deleteMany({ trackId: track._id });
+        } catch (favErr) {
+          console.warn(`[tracks] Nettoyage favoris ignoré ou échoué pour ${track.id}`, favErr?.message);
+        }
+      }
       console.log(`[tracks] Piste et fichier audio supprimés : ${track.id}`);
       res.status(204).end();
     } catch (error) {

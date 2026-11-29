@@ -17,9 +17,13 @@
     </div>
     <div class="player-center">
       <div class="player-seek">
-        <span>{{ formatTime(playback.currentTime()) }}</span>
+        <span>{{ formatTime(isDragging() ? dragTime() : playback.currentTime()) }}</span>
         <input type="range" min="0" [max]="playback.duration() || 0" step="0.1"
-          [value]="playback.currentTime()" [disabled]="playback.duration() <= 0" (input)="seek($event)"
+          [value]="isDragging() ? dragTime() : playback.currentTime()"
+          [disabled]="playback.duration() <= 0"
+          (mousedown)="onSeekStart($event)" (touchstart)="onSeekStart($event)"
+          (input)="onSeekInput($event)"
+          (change)="onSeekEnd($event)"
           [attr.aria-label]="'Position de lecture de ' + track.title" />
         <span>{{ formatTime(playback.duration()) }}</span>
       </div>
@@ -29,7 +33,7 @@
         <button type="button" class="player-play" (click)="togglePlayback()"
           [disabled]="playback.audioLoading() || !playback.audioUrl()"
           [attr.aria-label]="playback.isPlaying() ? 'Mettre en pause' : 'Reprendre la lecture'">
-          {{ playback.isPlaying() ? 'Ⅱ' : '▶' }}
+          {{ playback.isPlaying() ? 'II' : '▶' }}
         </button>
         <label class="player-speed">Vitesse
           <select [value]="playback.playbackRate()" (change)="setPlaybackRate($event)" aria-label="Vitesse de lecture">

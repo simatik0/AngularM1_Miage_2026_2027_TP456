@@ -11,6 +11,7 @@
       @if (auth.isAuthenticated()) {
         <a routerLink="/tracks" routerLinkActive="is-active">Bibliothèque</a>
         <a routerLink="/playlists" routerLinkActive="is-active">Playlists</a>
+        <a routerLink="/favorites" routerLinkActive="is-active">Mes favoris</a>
         @if (auth.currentUser(); as user) {
           <div class="profile-menu">
             <button class="avatar-trigger" type="button" (click)="toggleProfileMenu()"

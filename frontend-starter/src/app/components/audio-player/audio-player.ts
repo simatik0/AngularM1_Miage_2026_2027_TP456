@@ -12,6 +12,8 @@ export class AudioPlayerComponent {
   readonly waveform = signal<number[]>([]);
   readonly waveformLoading = signal(false);
   readonly waveformError = signal('');
+  readonly isDragging = signal(false);
+  readonly dragTime = signal(0);
   readonly waveformProgress = computed(() => {
     const duration = this.playback.duration();
     if (duration <= 0) return 0;
@@ -20,6 +22,8 @@ export class AudioPlayerComponent {
   private readonly audioPlayer = viewChild<ElementRef<HTMLAudioElement>>('audioPlayer');
 
   onCanPlay(): void {
+    // Enregistre l'élément audio dans le service dès qu'il est prêt
+    this.playback.registerAudioElement(this.audioPlayer()?.nativeElement);
     this.playback.onCanPlay(this.audioPlayer()?.nativeElement);
   }
 
@@ -27,8 +31,18 @@ export class AudioPlayerComponent {
     this.playback.togglePlayback(this.audioPlayer()?.nativeElement);
   }
 
-  seek(event: Event): void {
+  onSeekStart(event: Event): void {
+    this.isDragging.set(true);
+    this.dragTime.set(Number((event.target as HTMLInputElement).value));
+  }
+
+  onSeekInput(event: Event): void {
+    this.dragTime.set(Number((event.target as HTMLInputElement).value));
+  }
+
+  onSeekEnd(event: Event): void {
     const time = Number((event.target as HTMLInputElement).value);
+    this.isDragging.set(false);
     this.playback.seek(this.audioPlayer()?.nativeElement, time);
   }
 
@@ -47,6 +61,8 @@ export class AudioPlayerComponent {
   }
 
   onTimeUpdate(): void {
+    // Ne pas écraser la position du slider pendant le drag
+    if (this.isDragging()) return;
     this.playback.syncTime(this.audioPlayer()?.nativeElement);
   }
 

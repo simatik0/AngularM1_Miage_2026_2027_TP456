@@ -61,6 +61,7 @@ describe('Bibliothèque (API simulée)', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
     http.expectOne('/api/playlists').flush([]);
+    http.expectOne('/api/favorites/ids').flush([]);
   });
 
   afterEach(() => {
@@ -198,6 +199,7 @@ describe('Bibliothèque (API simulée)', () => {
 
     component.setSearchQuery({ target: { value: '' } } as unknown as Event);
     component.toggleFavorite('track-1');
+    http.expectOne('/api/favorites/track-1').flush({ id: 'fav-1', trackId: 'track-1', userId: 'user-1', createdAt: '' });
     component.toggleFavoritesFilter();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Blues');
@@ -303,7 +305,7 @@ describe('Bibliothèque (API simulée)', () => {
     fixture.detectChanges();
     const seekbar = playerFixture.nativeElement.querySelector('.player-seek input') as HTMLInputElement;
     seekbar.value = '45';
-    seekbar.dispatchEvent(new Event('input'));
+    seekbar.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
     expect(audio.currentTime).toBe(45);
@@ -535,5 +537,58 @@ describe('Bibliothèque (API simulée)', () => {
     await vi.waitFor(() => {
       expect(component.audioError()).toBe('Fichier audio indisponible ; réimportez cette piste');
     });
+  });
+
+  it('gère l’ajout et le retrait de favoris avec le bouton cœur et persiste via l’API', () => {
+    list();
+    const favButton = fixture.nativeElement.querySelector('.favorite-button') as HTMLButtonElement;
+    expect(favButton.textContent?.trim()).toBe('♡');
+    expect(favButton.getAttribute('aria-pressed')).toBe('false');
+
+    // Clic pour ajouter aux favoris
+    favButton.click();
+    fixture.detectChanges();
+
+    // État optimiste mis à jour
+    expect(favButton.textContent?.trim()).toBe('♥');
+    expect(favButton.getAttribute('aria-pressed')).toBe('true');
+
+    // Vérification de la requête POST envoyée au backend
+    const addReq = http.expectOne('/api/favorites/track-1');
+    expect(addReq.request.method).toBe('POST');
+    addReq.flush({ id: 'fav-1', trackId: 'track-1', userId: 'user-1', createdAt: '' });
+
+    // Clic à nouveau pour retirer des favoris
+    favButton.click();
+    fixture.detectChanges();
+
+    // État optimiste mis à jour
+    expect(favButton.textContent?.trim()).toBe('♡');
+    expect(favButton.getAttribute('aria-pressed')).toBe('false');
+
+    // Vérification de la requête DELETE envoyée au backend
+    const deleteReq = http.expectOne('/api/favorites/track-1');
+    expect(deleteReq.request.method).toBe('DELETE');
+    deleteReq.flush(null);
+  });
+
+  it('annule l’état du cœur en cas d’erreur réseau lors du clic', () => {
+    list();
+    const favButton = fixture.nativeElement.querySelector('.favorite-button') as HTMLButtonElement;
+    expect(favButton.getAttribute('aria-pressed')).toBe('false');
+
+    // Clic pour ajouter
+    favButton.click();
+    fixture.detectChanges();
+    expect(favButton.getAttribute('aria-pressed')).toBe('true');
+
+    // Simulation d'une erreur serveur
+    const addReq = http.expectOne('/api/favorites/track-1');
+    addReq.flush({ message: 'Erreur serveur' }, { status: 500, statusText: 'Error' });
+    fixture.detectChanges();
+
+    // Rétablissement de l'état initial (rollback)
+    expect(favButton.getAttribute('aria-pressed')).toBe('false');
+    expect(favButton.textContent?.trim()).toBe('♡');
   });
 });

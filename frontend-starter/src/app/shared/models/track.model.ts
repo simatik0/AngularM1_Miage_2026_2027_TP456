@@ -12,6 +12,7 @@ export interface Track {
   genre: string;
   level: '' | 'debutant' | 'intermediaire' | 'avance';
   waveform: number[];
+  favoritedAt?: string;
 }
 
 export type TrackMetadata = Pick<Track, 'bpm' | 'key' | 'tuning' | 'genre' | 'level'>;

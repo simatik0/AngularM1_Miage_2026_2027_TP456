@@ -1,0 +1,77 @@
+<section class="favorites-page" aria-labelledby="favorites-title">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow"><span class="live-dot"></span> VOS COUPS DE CŒUR</p>
+      <h1 id="favorites-title">Mes favoris<span>.</span></h1>
+      <p>Retrouvez et écoutez tous les morceaux que vous avez ajoutés à vos favoris.</p>
+    </div>
+    <div class="page-actions">
+      @if (tracks().length > 0) {
+        <button type="button" class="play-all-button" (click)="playAll()">
+          <span aria-hidden="true">▶</span> Tout écouter
+        </button>
+      }
+      <button type="button" class="refresh-button" (click)="load()" [disabled]="loading()">
+        <span aria-hidden="true">↻</span> Actualiser
+      </button>
+    </div>
+  </header>
+
+  @if (success()) {
+    <p class="success" role="status">{{ success() }}</p>
+  }
+  @if (actionError()) {
+    <p class="error" role="alert">{{ actionError() }}</p>
+  }
+
+  @if (loading()) {
+    <p role="status">Chargement de vos favoris…</p>
+  } @else if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  } @else if (tracks().length > 0) {
+    <div class="favorite-track-list">
+      @for (track of tracks(); track track.id) {
+        <article class="track-card track-row" [attr.aria-labelledby]="'fav-track-' + track.id">
+          <div class="track-row__main">
+            <button class="icon-button favorite-button" type="button" (click)="removeFavorite(track)"
+              aria-pressed="true" [attr.aria-label]="'Retirer ' + track.title + ' des favoris'">
+              ♥
+            </button>
+            <span class="album-art" aria-hidden="true"><span>RS</span></span>
+            <div class="track-row__identity">
+              <h3 [id]="'fav-track-' + track.id">{{ track.title }}</h3>
+              <p class="filename">{{ track.originalName }}</p>
+            </div>
+            <span class="track-format">{{ formatLabel(track.mimeType) }}</span>
+            @if (track.bpm !== null) {
+              <span class="track-row__bpm">{{ track.bpm }} BPM</span>
+            }
+            <button class="track-row__listen" type="button" (click)="play(track)"
+              [disabled]="audioLoading() && currentTrack()?.id === track.id"
+              [attr.aria-label]="currentTrack()?.id === track.id && isPlaying() ? 'Mettre en pause' : 'Lire ' + track.title">
+              {{ currentTrack()?.id === track.id && isPlaying() ? 'II' : '▶' }}
+            </button>
+          </div>
+          @if (track.key || track.tuning || track.genre || track.level) {
+            <p class="track-tags">
+              @if (track.key) { <span>{{ track.key }}</span> }
+              @if (track.tuning) { <span>{{ track.tuning }}</span> }
+              @if (track.genre) { <span>{{ track.genre }}</span> }
+              @if (track.level) { <span>{{ track.level }}</span> }
+            </p>
+          }
+          <small class="track-row__date">
+            Ajoutée le <time [attr.datetime]="track.createdAt">{{ track.createdAt | date:'dd MMM yyyy' }}</time> · {{ formatSize(track.size) }}
+          </small>
+        </article>
+      }
+    </div>
+  } @else {
+    <div class="empty-state">
+      <span class="empty-icon" aria-hidden="true">♥</span>
+      <h2>Aucun favori pour le moment</h2>
+      <p>Vous n'avez pas encore ajouté de morceau à vos favoris. Parcourez la bibliothèque et cliquez sur le cœur ❤️ d'un morceau pour le retrouver ici à tout moment.</p>
+      <a class="button button--primary" routerLink="/tracks">Explorer la bibliothèque</a>
+    </div>
+  }
+</section>

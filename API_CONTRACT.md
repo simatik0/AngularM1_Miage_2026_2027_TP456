@@ -25,6 +25,10 @@ Le contrat HTTP ne dépend pas du choix de persistance : le backend fourni utili
 | POST | `/playlists` | JWT, `{name}` | `201 Playlist` |
 | PUT | `/playlists/:id/tracks` | JWT, `{trackId,action}` (`add` ou `remove`) | `200 Playlist` |
 | DELETE | `/playlists/:id` | JWT | `204` |
+| GET | `/favorites` | JWT | `200 Track[]` liste des musiques favorites de l'utilisateur avec `favoritedAt` |
+| GET | `/favorites/ids` | JWT | `200 string[]` identifiants des musiques favorites |
+| POST | `/favorites/:trackId` | JWT | `201 Favorite` ajoute la musique aux favoris |
+| DELETE | `/favorites/:trackId` | JWT | `204` retire la musique des favoris |
 
 `Page<Track>` contient `items`, `page`, `limit`, `total` et `pages`. Un objet `Track` inclut `bpm` (20–300 ou `null`), `key`, `waveform` (128 amplitudes entre 0 et 1), `tuning`, `genre` et `level`. Le navigateur analyse localement l’audio décodé avant son upload ; les octets audio ne sont pas envoyés à un service tiers pour cette analyse. BPM et tonalité peuvent être corrigés manuellement. La forme d’onde n’est affichée que si l’utilisateur ouvre sa visualisation depuis le lecteur. Les pistes plus anciennes sans analyse conservent une forme d’onde vide. Formats audio acceptés : MP3, WAV, OGG et M4A, 25 Mo maximum. Les filtres de format, date, BPM, tonalité, accordage, genre, niveau, favoris et tri s'appliquent aux pistes de la page courante.
 

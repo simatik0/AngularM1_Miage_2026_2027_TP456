@@ -187,7 +187,30 @@ input:focus-visible, button:focus-visible, audio:focus-visible { outline: 2px so
 .track-row:hover { transform: translateY(-1px); background: var(--surface); border-color: var(--camel); box-shadow: 0 8px 18px var(--shadow); }
 .track-row__main { display: flex; min-width: 0; align-items: center; gap: 0.65rem; }
 .track-row__main > button { flex: 0 0 auto; margin: 0 !important; }
-.track-row .favorite-button { width: 1.8rem; min-height: 1.8rem; }
+.track-row .favorite-button {
+  width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  font-size: 1.15rem;
+  line-height: 1;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  color: var(--muted);
+  box-shadow: none;
+  cursor: pointer;
+  transition: transform 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+.track-row .favorite-button:hover {
+  transform: scale(1.15);
+  color: var(--accent);
+  background: rgb(166 71 34 / 10%);
+}
+.track-row .favorite-button[aria-pressed='true'] {
+  color: #e02424;
+  border-color: rgb(224 36 36 / 20%);
+  background: rgb(224 36 36 / 10%);
+}
 .track-row__play { color: var(--accent); font-size: 1.1rem; }
 .track-row__identity { flex: 1 1 auto; min-width: 5rem; }
 .track-row__identity h3 { margin: 0; font-size: 1rem; }

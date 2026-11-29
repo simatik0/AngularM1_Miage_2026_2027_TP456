@@ -3,9 +3,10 @@ import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { Component, computed, DestroyRef, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { finalize, Subscription } from 'rxjs';
+import { finalize, Observable, Subscription } from 'rxjs';
 import { Track, TrackAnalysis, TrackMetadata } from '../../shared/models/track.model';
 import { Playlist, TrackService } from '../../shared/services/track.service';
+import { FavoriteService } from '../../shared/services/favorite.service';
 import { AudioPlaybackService } from '../../shared/services/audio-playback.service';
 import { AudioAnalysisService } from '../../shared/services/audio-analysis.service';
 import { SnackBarComponent } from '../snack-bar/snack-bar';
@@ -25,6 +26,7 @@ type TrackMetadataControls = {
 })
 export class TracksPageComponent {
   private readonly service = inject(TrackService);
+  private readonly favoriteService = inject(FavoriteService);
   private readonly playback = inject(AudioPlaybackService);
   private readonly audioAnalysis = inject(AudioAnalysisService);
   private readonly destroyRef = inject(DestroyRef);
@@ -71,7 +73,7 @@ export class TracksPageComponent {
   readonly tuningFilter = signal('');
   readonly genreFilter = signal('');
   readonly levelFilter = signal('');
-  readonly favorites = signal<string[]>([]);
+  readonly favorites = this.favoriteService.favoriteIds;
   readonly favoritesOnly = signal(false);
   readonly playlists = signal<Playlist[]>([]);
   readonly playlistError = signal('');
@@ -143,6 +145,7 @@ export class TracksPageComponent {
     });
     this.load();
     this.loadPlaylists();
+    this.loadFavorites();
   }
 
   choose(event: Event): void {
@@ -245,7 +248,7 @@ export class TracksPageComponent {
   }
 
   play(track: Track): void {
-    this.playback.play(track);
+    this.playback.playOrToggle(track);
   }
 
   delete(track: Track): void {
@@ -279,12 +282,33 @@ export class TracksPageComponent {
     });
   }
 
+  loadFavorites(): void {
+    this.favoriteService.listIds().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (ids) => this.favorites.set(ids),
+      error: (error: unknown) => {
+        console.error('[TracksPage] Erreur de chargement des favoris', error);
+      },
+    });
+  }
+
   toggleFavorite(trackId: string): void {
+    const isFav = this.favorites().includes(trackId);
     this.favorites.update((favorites) =>
-      favorites.includes(trackId)
-        ? favorites.filter((id) => id !== trackId)
-        : [...favorites, trackId],
+      isFav ? favorites.filter((id) => id !== trackId) : [...favorites, trackId],
     );
+
+    const operation: Observable<unknown> = isFav
+      ? this.favoriteService.remove(trackId)
+      : this.favoriteService.add(trackId);
+
+    operation.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      error: (error: unknown) => {
+        console.error('[TracksPage] Erreur lors de la mise à jour des favoris', error);
+        this.favorites.update((favorites) =>
+          isFav ? [...favorites, trackId] : favorites.filter((id) => id !== trackId),
+        );
+      },
+    });
   }
 
   toggleFavoritesFilter(): void {

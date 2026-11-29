@@ -160,7 +160,7 @@
                   @if (track.bpm !== null) { <span class="track-row__bpm">{{ track.bpm }} BPM</span> }
                   <button class="track-row__listen" type="button" (click)="play(track)"
                     [disabled]="audioLoading() && currentTrack()?.id === track.id"
-                    [attr.aria-label]="'Lire ' + track.title">▶</button>
+                    [attr.aria-label]="currentTrack()?.id === track.id && isPlaying() ? 'Mettre en pause' : 'Lire ' + track.title">{{ currentTrack()?.id === track.id && isPlaying() ? 'II' : '▶' }}</button>
                   <button class="track-row__more" type="button" (click)="showTrackMenu($event, track)"
                     [attr.aria-label]="'Options pour ' + track.title">⋯</button>
                 </div>

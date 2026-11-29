@@ -9,6 +9,7 @@ export class AudioPlaybackService {
   private readonly tracksService = inject(TrackService);
   private audioRequest?: Subscription;
   private autoPlayPending = false;
+  private audioElement?: HTMLAudioElement;
 
   readonly currentTrack = signal<Track | null>(null);
   readonly audioUrl = signal('');
@@ -22,6 +23,10 @@ export class AudioPlaybackService {
   readonly playbackRate = signal(1);
   readonly repeatTrack = signal(false);
   readonly queue = signal<Track[]>([]);
+
+  registerAudioElement(element: HTMLAudioElement | undefined): void {
+    this.audioElement = element;
+  }
 
   play(track: Track): void {
     this.removeFromQueue(track.id);
@@ -49,18 +54,28 @@ export class AudioPlaybackService {
     });
   }
 
+  /** Si la piste est déjà chargée, bascule play/pause. Sinon, charge et démarre. */
+  playOrToggle(track: Track): void {
+    if (this.currentTrack()?.id === track.id && this.audioUrl()) {
+      this.togglePlayback(this.audioElement);
+    } else {
+      this.play(track);
+    }
+  }
+
   togglePlayback(audio: HTMLAudioElement | undefined): void {
-    if (!audio || !this.audioUrl()) return;
-    if (audio.paused) {
+    const el = audio ?? this.audioElement;
+    if (!el || !this.audioUrl()) return;
+    if (el.paused) {
       this.audioError.set('');
-      void audio.play().catch((error: unknown) => {
+      void el.play().catch((error: unknown) => {
         const message = error instanceof DOMException && error.name === 'NotAllowedError'
           ? 'Le navigateur a bloqué le démarrage automatique. Utilisez le bouton lecture du lecteur.'
           : 'Impossible de démarrer la lecture audio.';
         this.audioError.set(this.errorMessage(error, message));
       });
     } else {
-      audio.pause();
+      el.pause();
     }
   }
 
