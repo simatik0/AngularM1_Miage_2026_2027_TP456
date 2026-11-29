@@ -9,6 +9,7 @@ import { Favorite } from "../src/models/Favorite.js";
 import { RevokedToken } from "../src/models/RevokedToken.js";
 import { StudioProject } from "../src/models/StudioProject.js";
 import { StudioUpload } from "../src/models/StudioUpload.js";
+import { StudioFavorite } from "../src/models/StudioFavorite.js";
 import { parseProjectUpdate } from "../src/studio-routes.js";
 
 let server, base;
@@ -182,7 +183,7 @@ test("PUT /api/studio/projects/:id enregistre pistes, positions, découpes et ef
   stub(t, StudioProject, "findOne", async () => project);
   stub(t, Favorite, "find", () => chain([]));
   stub(t, Track, "find", (filter) => {
-    assert.deepEqual(filter.$or[0], { ownerId: String(userId) });
+    assert.deepEqual(filter.$or, [{ ownerId: String(userId) }, { visibility: "public" }]);
     return chain([{ _id: trackId }]);
   });
   stub(t, StudioUpload, "find", (filter) => {
@@ -264,6 +265,11 @@ test("DELETE /api/studio/projects/:id supprime uniquement un projet de l'utilisa
   const userId = new mongoose.Types.ObjectId();
   const projectId = new mongoose.Types.ObjectId();
   const calls = [];
+  const cleaned = [];
+  stub(t, StudioFavorite, "deleteMany", async (filter) => {
+    cleaned.push(String(filter.projectId));
+    return { deletedCount: 0 };
+  });
   stub(t, StudioProject, "findOneAndDelete", async (filter) => {
     calls.push(filter);
     return calls.length === 1 ? new StudioProject({ _id: projectId, ownerId: userId, name: "À jeter" }) : null;
@@ -275,6 +281,7 @@ test("DELETE /api/studio/projects/:id supprime uniquement un projet de l'utilisa
   });
   assert.equal(deleted.status, 204);
   assert.deepEqual(calls[0], { _id: String(projectId), ownerId: String(userId) });
+  assert.deepEqual(cleaned, [String(projectId)], "les favoris de la création sont supprimés");
 
   const missing = await fetch(`${base}/api/studio/projects/${projectId}`, {
     method: "DELETE",

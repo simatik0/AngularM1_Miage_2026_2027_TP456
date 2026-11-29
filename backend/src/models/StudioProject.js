@@ -75,6 +75,9 @@ const schema = new mongoose.Schema(
       maxlength: 80,
     },
     bpm: { type: Number, default: null, min: 20, max: 300 },
+    // Privé par défaut ; « public » le rend visible dans la page Découvrir.
+    visibility: { type: String, enum: ["private", "public"], default: "private" },
+    publishedAt: { type: Date, default: null },
     tracks: {
       type: [projectTrackSchema],
       default: [],
@@ -88,12 +91,15 @@ const schema = new mongoose.Schema(
 );
 
 schema.index({ ownerId: 1, updatedAt: -1 });
+schema.index({ visibility: 1, publishedAt: -1 });
 
 schema.methods.toPublic = function () {
   return {
     id: this.id,
     name: this.name,
     bpm: this.bpm ?? null,
+    visibility: this.visibility || "private",
+    publishedAt: this.publishedAt ?? null,
     trackCount: this.tracks.length,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,
@@ -105,6 +111,8 @@ schema.methods.toFull = function () {
     id: this.id,
     name: this.name,
     bpm: this.bpm ?? null,
+    visibility: this.visibility || "private",
+    publishedAt: this.publishedAt ?? null,
     tracks: this.tracks.map((t) => ({
       clipId: t.clipId,
       source: t.source,

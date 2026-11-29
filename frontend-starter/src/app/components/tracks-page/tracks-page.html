@@ -42,6 +42,29 @@
         </div>
         <small id="file-help" class="visually-hidden">Formats acceptés : MP3, WAV, OGG ou M4A. Taille maximum : 25 Mo.</small>
 
+        <label class="file-label" for="cover-file">Pochette <span>OPTIONNEL</span></label>
+        <div class="cover-picker">
+          <div class="cover-picker__preview">
+            @if (coverPreview(); as preview) {
+              <img [src]="preview" alt="Aperçu de la pochette choisie" />
+            } @else {
+              <app-track-cover />
+            }
+          </div>
+          <div class="cover-picker__body">
+            <input #coverInput id="cover-file" type="file" [accept]="coverTypes" [disabled]="uploading()"
+              (change)="chooseCover($event)" aria-describedby="cover-help"
+              [attr.aria-invalid]="coverError() ? 'true' : null" />
+            <small id="cover-help">Une photo pour illustrer le son · JPEG, PNG ou WebP · 2 Mo max.</small>
+            @if (coverFile()) {
+              <button type="button" class="cover-picker__remove" (click)="clearCover()" [disabled]="uploading()">Retirer l’image</button>
+            }
+          </div>
+        </div>
+        @if (coverError()) {
+          <p class="error" role="alert">{{ coverError() }}</p>
+        }
+
         @if (uploadError()) {
           <p id="upload-error" class="error" role="alert">{{ uploadError() }}</p>
         }
@@ -58,7 +81,7 @@
             </div>
           }
         }
-        <button class="button--wide" type="submit" [disabled]="uploading() || !file()">
+        <button class="button--wide" type="submit" [disabled]="uploading() || !file() || !!coverError()">
           {{ uploading() ? 'Analyse et envoi…' : 'Analyser puis ajouter' }} <span aria-hidden="true">→</span>
         </button>
       </form>
@@ -136,6 +159,7 @@
         </details>
       </div>
       <div [attr.aria-busy]="loading()">
+        @if (trackActionError()) { <p class="error" role="alert">{{ trackActionError() }}</p> }
         @if (loading()) {
           <p role="status">Chargement des pistes…</p>
         } @else if (listError()) {
@@ -151,12 +175,14 @@
                     [attr.aria-label]="favorites().includes(track.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'">
                     {{ favorites().includes(track.id) ? '♥' : '♡' }}
                   </button>
-                  <span class="album-art" aria-hidden="true"><span>RS</span></span>
+                  <app-track-cover class="track-cover" [trackId]="track.id" [hasCover]="track.hasCover" [title]="track.title" />
                   <div class="track-row__identity">
                     <h3 [id]="'track-' + track.id">{{ track.title }}</h3>
                     <p class="filename">{{ track.originalName }}</p>
                   </div>
                   <span class="track-format">{{ formatLabel(track.mimeType) }}</span>
+                  <app-visibility-toggle [visibility]="track.visibility" [itemName]="track.title"
+                    [busy]="visibilityBusy().has(track.id)" (changed)="changeVisibility(track, $event)" />
                   @if (track.bpm !== null) { <span class="track-row__bpm">{{ track.bpm }} BPM</span> }
                   <button class="track-row__listen" type="button" (click)="play(track)"
                     [disabled]="audioLoading() && currentTrack()?.id === track.id"
@@ -229,6 +255,10 @@
     <strong>{{ track.title }}</strong>
     <button type="button" role="menuitem" (click)="play(track); closeTrackMenu()">Lire</button>
     <button type="button" role="menuitem" (click)="enqueue(track); closeTrackMenu()">Ajouter à la file</button>
+    <button type="button" role="menuitem" (click)="pickNewCover(track)">{{ track.hasCover ? 'Changer la pochette…' : 'Ajouter une pochette…' }}</button>
+    @if (track.hasCover) {
+      <button type="button" role="menuitem" (click)="removeCover(track)">Retirer la pochette</button>
+    }
     <details class="playlist-submenu">
       <summary>Ajouter à une playlist <span aria-hidden="true">›</span></summary>
       <div class="playlist-submenu__items">
@@ -271,3 +301,6 @@
     </section>
   </div>
 }
+
+<input #coverReplaceInput class="visually-hidden" type="file" [accept]="coverTypes" tabindex="-1" aria-hidden="true"
+  (change)="replaceCover($event)" />

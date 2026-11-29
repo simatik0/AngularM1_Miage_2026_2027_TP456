@@ -4,12 +4,15 @@ import { Component, computed, DestroyRef, ElementRef, HostListener, inject, sign
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { finalize, Observable, Subscription } from 'rxjs';
-import { Track, TrackAnalysis, TrackMetadata } from '../../shared/models/track.model';
+import { Track, TrackAnalysis, TrackMetadata, Visibility } from '../../shared/models/track.model';
 import { Playlist, TrackService } from '../../shared/services/track.service';
 import { FavoriteService } from '../../shared/services/favorite.service';
 import { AudioPlaybackService } from '../../shared/services/audio-playback.service';
 import { AudioAnalysisService } from '../../shared/services/audio-analysis.service';
 import { SnackBarComponent } from '../snack-bar/snack-bar';
+import { VisibilityToggleComponent } from '../visibility-toggle/visibility-toggle';
+import { TrackCoverComponent } from '../track-cover/track-cover';
+import { COVER_TYPES, CoverService, validateCover } from '../../shared/services/cover.service';
 
 type TrackMetadataControls = {
   bpm: FormControl<number | null>;
@@ -20,7 +23,7 @@ type TrackMetadataControls = {
 };
 
 @Component({
-  imports: [DatePipe, ReactiveFormsModule, SnackBarComponent],
+  imports: [DatePipe, ReactiveFormsModule, SnackBarComponent, VisibilityToggleComponent, TrackCoverComponent],
   templateUrl: './tracks-page.html',
   styleUrl: './tracks-page.css',
 })
@@ -75,6 +78,8 @@ export class TracksPageComponent {
   readonly levelFilter = signal('');
   readonly favorites = this.favoriteService.favoriteIds;
   readonly favoritesOnly = signal(false);
+  readonly visibilityBusy = signal<ReadonlySet<string>>(new Set());
+  readonly trackActionError = signal('');
   readonly playlists = signal<Playlist[]>([]);
   readonly playlistError = signal('');
   readonly playlistDialogOpen = signal(false);
@@ -138,10 +143,20 @@ export class TracksPageComponent {
   });
   readonly title = this.form.controls.title;
   readonly file = signal<File | null>(null);
+  /** Pochette facultative choisie dans le formulaire d'import, avec son aperçu local. */
+  readonly coverFile = signal<File | null>(null);
+  readonly coverPreview = signal<string | null>(null);
+  readonly coverError = signal('');
+  readonly coverTypes = COVER_TYPES.join(',');
+  private readonly covers = inject(CoverService);
+  private readonly coverInput = viewChild<ElementRef<HTMLInputElement>>('coverInput');
+  private readonly coverReplaceInput = viewChild<ElementRef<HTMLInputElement>>('coverReplaceInput');
+  private coverTarget: Track | null = null;
 
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
+      this.releaseCoverPreview();
     });
     this.load();
     this.loadPlaylists();
@@ -153,6 +168,81 @@ export class TracksPageComponent {
     this.file.set(file);
     this.uploadSuccess.set('');
     this.uploadError.set(this.validateFile(file));
+  }
+
+  chooseCover(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+    this.releaseCoverPreview();
+    this.coverFile.set(null);
+    this.coverError.set('');
+    if (!file) return;
+    const message = validateCover(file);
+    if (message) {
+      this.coverError.set(message);
+      return;
+    }
+    this.coverFile.set(file);
+    this.coverPreview.set(URL.createObjectURL(file));
+  }
+
+  clearCover(): void {
+    this.releaseCoverPreview();
+    this.coverFile.set(null);
+    this.coverError.set('');
+    const input = this.coverInput()?.nativeElement;
+    if (input) input.value = '';
+  }
+
+  /** Ouvre le sélecteur d'image pour remplacer la pochette d'un morceau existant. */
+  pickNewCover(track: Track): void {
+    this.coverTarget = track;
+    this.closeTrackMenu();
+    this.coverReplaceInput()?.nativeElement.click();
+  }
+
+  replaceCover(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    const track = this.coverTarget;
+    input.value = '';
+    this.coverTarget = null;
+    if (!file || !track) return;
+    const message = validateCover(file);
+    if (message) {
+      this.trackActionError.set(message);
+      return;
+    }
+    this.trackActionError.set('');
+    this.service.updateCover(track.id, file).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.tracks.update((tracks) => tracks.map((item) => (item.id === track.id ? { ...item, hasCover: true } : item)));
+        this.covers.refresh(track.id);
+      },
+      error: (error: unknown) => {
+        console.error('[TracksPage] Erreur de mise à jour de la pochette', error);
+        this.trackActionError.set(this.errorMessage(error, `Impossible de changer la pochette de « ${track.title} ».`));
+      },
+    });
+  }
+
+  removeCover(track: Track): void {
+    this.closeTrackMenu();
+    this.service.deleteCover(track.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.tracks.update((tracks) => tracks.map((item) => (item.id === track.id ? { ...item, hasCover: false } : item)));
+        this.covers.forget(track.id);
+      },
+      error: (error: unknown) => {
+        console.error('[TracksPage] Erreur de suppression de la pochette', error);
+        this.trackActionError.set(`Impossible de retirer la pochette de « ${track.title} ».`);
+      },
+    });
+  }
+
+  private releaseCoverPreview(): void {
+    const url = this.coverPreview();
+    if (url) URL.revokeObjectURL(url);
+    this.coverPreview.set(null);
   }
 
   load(page = this.page()): void {
@@ -212,7 +302,7 @@ export class TracksPageComponent {
 
     this.analysisStatus.set('Analyse terminée, envoi du morceau…');
     this.uploadProgress.set(0);
-    this.service.upload(file, title, analysis).pipe(
+    this.service.upload(file, title, analysis, this.coverFile()).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => {
         this.uploading.set(false);
@@ -237,6 +327,7 @@ export class TracksPageComponent {
           this.file.set(null);
           const input = this.fileInput()?.nativeElement;
           if (input) input.value = '';
+          this.clearCover();
           this.uploadSuccess.set(`« ${track.title} » a bien été ajouté.`);
           this.load(1);
         }
@@ -307,6 +398,27 @@ export class TracksPageComponent {
         this.favorites.update((favorites) =>
           isFav ? [...favorites, trackId] : favorites.filter((id) => id !== trackId),
         );
+      },
+    });
+  }
+
+  /** Rend une piste privée ou publique ; seul son propriétaire la voit dans cette page. */
+  changeVisibility(track: Track, visibility: Visibility): void {
+    this.visibilityBusy.update((ids) => new Set(ids).add(track.id));
+    this.trackActionError.set('');
+    this.service.updateVisibility(track.id, visibility).pipe(
+      finalize(() => this.visibilityBusy.update((ids) => {
+        const next = new Set(ids);
+        next.delete(track.id);
+        return next;
+      })),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (updated) => this.tracks.update((tracks) => tracks.map((item) =>
+        item.id === track.id ? { ...item, visibility: updated.visibility, publishedAt: updated.publishedAt } : item)),
+      error: (error: unknown) => {
+        console.error('[TracksPage] Erreur de changement de visibilité', error);
+        this.trackActionError.set(`Impossible de modifier la visibilité de « ${track.title} ».`);
       },
     });
   }

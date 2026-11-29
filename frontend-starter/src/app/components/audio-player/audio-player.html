@@ -4,11 +4,15 @@
       <audio #audioPlayer [src]="playback.audioUrl()" [volume]="playback.volume()"
         [playbackRate]="playback.playbackRate()" [loop]="playback.repeatTrack()" preload="metadata"
         (canplay)="onCanPlay()" (loadedmetadata)="onTimeUpdate()" (timeupdate)="onTimeUpdate()"
-        (play)="playback.onPlaybackChange(true)" (pause)="playback.onPlaybackChange(false)"
+        (durationchange)="onTimeUpdate()"
+        (play)="playback.onPlaybackChange(true)" (playing)="playback.onPlaybackChange(true)"
+        (pause)="playback.onPlaybackChange(false)"
         (ended)="playback.onEnded()" (error)="playback.onError()"></audio>
     }
     <div class="player-track">
       <span class="player-indicator" [class.is-playing]="playback.isPlaying()" aria-hidden="true"></span>
+      <app-track-cover class="player-cover" [trackId]="track.id" [hasCover]="track.hasCover" [title]="track.title"
+        [kind]="track.id.startsWith('studio:') ? 'studio' : 'track'" />
       <div class="player-track__copy">
         <span class="player-track__status">{{ playback.isPlaying() ? 'EN LECTURE' : 'LECTEUR AUDIO' }}</span>
         <strong>{{ track.title }}</strong>

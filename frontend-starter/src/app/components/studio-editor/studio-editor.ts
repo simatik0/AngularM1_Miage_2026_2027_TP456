@@ -14,6 +14,8 @@ import { AudioPlaybackService } from '../../shared/services/audio-playback.servi
 import { clipTiming, peaksForRange } from '../../shared/studio/studio-engine';
 import { PEAKS_PER_SECOND, StudioPlayerService } from '../../shared/studio/studio-player.service';
 import { AddTrackDialogComponent } from '../add-track-dialog/add-track-dialog';
+import { VisibilityToggleComponent } from '../visibility-toggle/visibility-toggle';
+import { Visibility } from '../../shared/models/track.model';
 import { StudioWaveformComponent } from '../studio-waveform/studio-waveform';
 
 const LANE_COLORS = ['#A64722', '#C58B52', '#356B45', '#4F6D8A'];
@@ -50,7 +52,7 @@ interface DragState {
  * projet ; les fichiers audio d'origine ne sont jamais réécrits.
  */
 @Component({
-  imports: [RouterLink, AddTrackDialogComponent, StudioWaveformComponent],
+  imports: [RouterLink, AddTrackDialogComponent, StudioWaveformComponent, VisibilityToggleComponent],
   providers: [StudioPlayerService],
   templateUrl: './studio-editor.html',
   styleUrl: './studio-editor.css',
@@ -66,6 +68,8 @@ export class StudioEditorComponent {
   readonly maxTracks = MAX_STUDIO_TRACKS;
   readonly projectId = signal('');
   readonly name = signal('');
+  readonly visibility = signal<Visibility>('private');
+  readonly visibilityBusy = signal(false);
   readonly clips = signal<StudioClip[]>([]);
   readonly selectedId = signal<string | null>(null);
   readonly dirty = signal(false);
@@ -165,6 +169,7 @@ export class StudioEditorComponent {
     this.studio.getProject(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (project) => {
         this.name.set(project.name);
+        this.visibility.set(project.visibility ?? 'private');
         this.clips.set(project.tracks);
         this.selectedId.set(project.tracks[0]?.clipId ?? null);
         this.dirty.set(false);
@@ -207,6 +212,34 @@ export class StudioEditorComponent {
         const message = (error as { error?: { message?: string } })?.error?.message;
         this.actionError.set(message ? `Enregistrement impossible : ${message}` : 'Enregistrement impossible.');
         this.saving.set(false);
+      },
+    });
+  }
+
+  /**
+   * Publie ou dépublie le projet. Découvrir diffuse la dernière version
+   * enregistrée : les modifications en cours sont donc enregistrées d'abord.
+   */
+  changeVisibility(visibility: Visibility): void {
+    if (visibility === 'public' && this.dirty()) {
+      this.actionError.set('Enregistrez le projet avant de le publier : Découvrir diffuse la dernière version enregistrée.');
+      return;
+    }
+    this.visibilityBusy.set(true);
+    this.actionError.set('');
+    this.studio.setVisibility(this.projectId(), visibility).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (project) => {
+        this.visibility.set(project.visibility ?? 'private');
+        this.visibilityBusy.set(false);
+        this.status.set(project.visibility === 'public'
+          ? 'Projet publié : il est visible dans Découvrir.'
+          : 'Projet privé : il n’est plus visible dans Découvrir.');
+      },
+      error: (error: unknown) => {
+        console.error('[StudioEditor] Changement de visibilité impossible', error);
+        const message = (error as { error?: { message?: string } })?.error?.message;
+        this.actionError.set(message || 'Impossible de modifier la visibilité du projet.');
+        this.visibilityBusy.set(false);
       },
     });
   }

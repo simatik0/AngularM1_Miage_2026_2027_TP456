@@ -31,12 +31,22 @@ const schema = new mongoose.Schema(
     tuning: { type: String, trim: true, maxlength: 32, default: "" },
     genre: { type: String, trim: true, maxlength: 40, default: "" },
     level: { type: String, enum: ["debutant", "intermediaire", "avance", ""], default: "" },
+    // Privée par défaut. Une piste sans ce champ (créée avant son ajout) est
+    // aussi considérée comme privée : seules les pistes « public » sont partagées.
+    visibility: { type: String, enum: ["private", "public"], default: "private" },
+    publishedAt: { type: Date, default: null },
+    // Pochette facultative : octets et type MIME ne sont jamais renvoyés dans les listes.
+    hasCover: { type: Boolean, default: false },
+    coverImage: { type: Buffer, select: false },
+    coverMimeType: { type: String, select: false },
   },
   { timestamps: true },
 );
 
 // Cet index accélère la liste des pistes d'un utilisateur triées par date.
 schema.index({ ownerId: 1, createdAt: -1 });
+// Cet index sert la page Découvrir (pistes publiques, les plus récentes d'abord).
+schema.index({ visibility: 1, publishedAt: -1 });
 
 /**
  * Convertit un document Mongoose en objet sûr pour le frontend.
@@ -57,6 +67,9 @@ schema.methods.toPublic = function () {
     genre: this.genre || "",
     level: this.level || "",
     waveform: this.waveform || [],
+    visibility: this.visibility || "private",
+    publishedAt: this.publishedAt ?? null,
+    hasCover: Boolean(this.hasCover),
     createdAt: this.createdAt,
   };
 };

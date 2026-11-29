@@ -30,6 +30,7 @@
 }
 .project-name:hover { border-color: var(--line); }
 .project-name:focus-visible { background: var(--field); }
+.header-status { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
 .save-state { margin: 0; color: var(--success); font-size: 0.78rem; font-weight: 700; }
 .save-state.is-dirty { color: var(--accent); }
 .studio-header__actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }

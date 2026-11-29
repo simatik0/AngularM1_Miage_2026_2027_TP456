@@ -14,9 +14,13 @@
         <label class="visually-hidden" for="project-name">Nom du projet</label>
         <input id="project-name" class="project-name" type="text" maxlength="80"
           [value]="name()" (input)="rename(text($event))" />
-        <p class="save-state" [class.is-dirty]="dirty()" aria-live="polite">
-          {{ dirty() ? '● Modifications non enregistrées' : '✓ À jour' }}
-        </p>
+        <div class="header-status">
+          <app-visibility-toggle [visibility]="visibility()" [itemName]="name()" [busy]="visibilityBusy()"
+            (changed)="changeVisibility($event)" />
+          <p class="save-state" [class.is-dirty]="dirty()" aria-live="polite">
+            {{ dirty() ? '● Modifications non enregistrées' : '✓ À jour' }}
+          </p>
+        </div>
       </div>
       <div class="studio-header__actions">
         <button type="button" class="button--ghost" (click)="openAddDialog()" [disabled]="!canAddTrack()"

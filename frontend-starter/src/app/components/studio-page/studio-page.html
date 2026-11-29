@@ -40,6 +40,8 @@
           } @else {
             <div class="project-card__body">
               <h2>{{ project.name }}</h2>
+              <app-visibility-toggle [visibility]="project.visibility" [itemName]="project.name"
+                [busy]="visibilityBusyId() === project.id" (changed)="changeVisibility(project, $event)" />
               <small>
                 {{ project.trackCount }} piste{{ project.trackCount > 1 ? 's' : '' }} ·
                 modifié le <time [attr.datetime]="project.updatedAt">{{ project.updatedAt | date:'dd MMM yyyy, HH:mm' }}</time>

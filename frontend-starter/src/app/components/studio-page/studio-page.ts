@@ -5,10 +5,12 @@ import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { StudioProjectSummary } from '../../shared/models/studio.model';
 import { StudioService } from '../../shared/services/studio.service';
+import { Visibility } from '../../shared/models/track.model';
+import { VisibilityToggleComponent } from '../visibility-toggle/visibility-toggle';
 
 /** Liste des projets du studio de l'utilisateur : créer, ouvrir, renommer, supprimer. */
 @Component({
-  imports: [DatePipe, ReactiveFormsModule, RouterLink],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, VisibilityToggleComponent],
   templateUrl: './studio-page.html',
   styleUrl: './studio-page.css',
 })
@@ -23,6 +25,7 @@ export class StudioPageComponent {
   readonly error = signal('');
   readonly actionError = signal('');
   readonly renamingId = signal<string | null>(null);
+  readonly visibilityBusyId = signal<string | null>(null);
 
   readonly newName = new FormControl('', {
     nonNullable: true,
@@ -95,6 +98,25 @@ export class StudioPageComponent {
       error: (error: unknown) => {
         console.error('[StudioPage] Renommage impossible', error);
         this.actionError.set('Impossible de renommer le projet.');
+      },
+    });
+  }
+
+  /** Publie le projet dans Découvrir ou le rend de nouveau privé. */
+  changeVisibility(project: StudioProjectSummary, visibility: Visibility): void {
+    this.visibilityBusyId.set(project.id);
+    this.actionError.set('');
+    this.studio.setVisibility(project.id, visibility).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (updated) => {
+        this.projects.update((items) => items.map((item) =>
+          item.id === project.id ? { ...item, visibility: updated.visibility, publishedAt: updated.publishedAt } : item));
+        this.visibilityBusyId.set(null);
+      },
+      error: (error: unknown) => {
+        console.error('[StudioPage] Changement de visibilité impossible', error);
+        const message = (error as { error?: { message?: string } })?.error?.message;
+        this.actionError.set(message || 'Impossible de modifier la visibilité du projet.');
+        this.visibilityBusyId.set(null);
       },
     });
   }

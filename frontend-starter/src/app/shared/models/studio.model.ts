@@ -1,5 +1,7 @@
 /** Studio multipiste : formats échangés avec `/api/studio` (durées en millisecondes). */
 
+import { Visibility } from './track.model';
+
 export const MAX_STUDIO_TRACKS = 4;
 
 export interface StudioEffects {
@@ -34,6 +36,8 @@ export interface StudioProject {
   id: string;
   name: string;
   bpm: number | null;
+  visibility?: Visibility;
+  publishedAt?: string | null;
   tracks: StudioClip[];
   createdAt: string;
   updatedAt: string;
@@ -43,6 +47,8 @@ export interface StudioProjectSummary {
   id: string;
   name: string;
   bpm: number | null;
+  visibility?: Visibility;
+  publishedAt?: string | null;
   trackCount: number;
   createdAt: string;
   updatedAt: string;
