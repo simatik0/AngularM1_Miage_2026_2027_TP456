@@ -1,5 +1,13 @@
 import mongoose from "mongoose";
 
+/*
+ * Un projet du studio ne contient que des réglages : les fichiers audio
+ * d'origine (piste de la bibliothèque ou import MP3) ne sont jamais modifiés.
+ * Toutes les durées (position, découpe, fondus) sont exprimées en millisecondes.
+ */
+export const MAX_STUDIO_TRACKS = 4;
+const MAX_TIMELINE_MS = 60 * 60 * 1000;
+
 const effectsSchema = new mongoose.Schema(
   {
     bass: { type: Number, default: 0, min: -12, max: 12 },
@@ -21,18 +29,29 @@ const effectsSchema = new mongoose.Schema(
 
 const projectTrackSchema = new mongoose.Schema(
   {
-    trackId: { type: String, required: true },
+    // Identifiant de la piste dans le projet, généré par le navigateur.
+    clipId: { type: String, required: true, trim: true, minlength: 1, maxlength: 64 },
     source: { type: String, enum: ["library", "upload"], required: true },
     libraryTrackId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Track",
       default: null,
+      required: function () {
+        return this.source === "library";
+      },
     },
-    audioFileId: { type: mongoose.Schema.Types.ObjectId, required: true },
-    name: { type: String, required: true, trim: true, maxlength: 80 },
-    offsetMs: { type: Number, default: 0, min: 0 },
-    startTrimMs: { type: Number, default: 0, min: 0 },
-    endTrimMs: { type: Number, default: null },
+    uploadId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "StudioUpload",
+      default: null,
+      required: function () {
+        return this.source === "upload";
+      },
+    },
+    name: { type: String, required: true, trim: true, minlength: 1, maxlength: 80 },
+    offsetMs: { type: Number, default: 0, min: 0, max: MAX_TIMELINE_MS },
+    startTrimMs: { type: Number, default: 0, min: 0, max: MAX_TIMELINE_MS },
+    endTrimMs: { type: Number, default: null, min: 0, max: MAX_TIMELINE_MS },
     volume: { type: Number, default: 1, min: 0, max: 2 },
     muted: { type: Boolean, default: false },
     effects: { type: effectsSchema, default: () => ({}) },
@@ -60,8 +79,8 @@ const schema = new mongoose.Schema(
       type: [projectTrackSchema],
       default: [],
       validate: {
-        validator: (v) => v.length <= 4,
-        message: "Un projet ne peut pas contenir plus de 4 pistes",
+        validator: (v) => v.length <= MAX_STUDIO_TRACKS,
+        message: `Un projet ne peut pas contenir plus de ${MAX_STUDIO_TRACKS} pistes`,
       },
     },
   },
@@ -87,10 +106,10 @@ schema.methods.toFull = function () {
     name: this.name,
     bpm: this.bpm ?? null,
     tracks: this.tracks.map((t) => ({
-      trackId: t.trackId,
+      clipId: t.clipId,
       source: t.source,
       libraryTrackId: t.libraryTrackId ? String(t.libraryTrackId) : null,
-      audioFileId: String(t.audioFileId),
+      uploadId: t.uploadId ? String(t.uploadId) : null,
       name: t.name,
       offsetMs: t.offsetMs,
       startTrimMs: t.startTrimMs,

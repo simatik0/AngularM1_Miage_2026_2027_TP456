@@ -13,6 +13,7 @@ import { Playlist } from "./models/Playlist.js";
 import { Favorite } from "./models/Favorite.js";
 import { RevokedToken } from "./models/RevokedToken.js";
 import { getAudioBucket, storeAudioFile } from "./audio-storage.js";
+import { registerStudioRoutes } from "./studio-routes.js";
 
 // Le disque sert uniquement de zone temporaire avant le stockage audio dans GridFS.
 const UPLOADS = path.resolve("data/uploads");
@@ -964,6 +965,9 @@ export function createApp() {
       next(error);
     }
   });
+
+  // Studio multipiste : projets privés et imports MP3 (voir studio-routes.js).
+  registerStudioRoutes(app, { auth, storage });
 
   /** Gestionnaire central des erreurs connues de l'application. */
   app.use((error, _req, res, next) => {
