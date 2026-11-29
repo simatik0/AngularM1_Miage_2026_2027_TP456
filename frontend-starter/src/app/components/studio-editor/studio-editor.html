@@ -9,7 +9,12 @@
   <section class="studio" aria-label="Studio multipiste">
     <header class="studio-header">
       <div class="studio-header__title">
-        <a class="back-link" routerLink="/studio">← Mes projets</a>
+        <a class="back-link retro-back-button" routerLink="/studio" aria-label="Retour à mes projets">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M14.5 8.5 10 12l4.5 3.5M10 12h7"></path>
+          </svg>
+        </a>
         <p class="eyebrow">STUDIO MULTIPISTE</p>
         <label class="visually-hidden" for="project-name">Nom du projet</label>
         <input id="project-name" class="project-name" type="text" maxlength="80"

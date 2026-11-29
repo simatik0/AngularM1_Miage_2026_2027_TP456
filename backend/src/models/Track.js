@@ -34,7 +34,7 @@ const schema = new mongoose.Schema(
     visibility: {
       type: String,
       enum: ["public", "friends", "private"],
-      default: "private",
+      default: "public",
       index: true,
     },
     sharedWith: [{

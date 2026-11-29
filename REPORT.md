@@ -88,6 +88,9 @@ relations entre membres.
 - partage privé et révocation définis côté API ;
 - consultation des utilisateurs autorisés sur une piste ;
 - vérification de la visibilité avant l'envoi du fichier audio.
+- auteur affiché dans la bibliothèque avec « Moi » ou un lien vers son profil ;
+- fil d'activité des comptes suivis avec filtres, pagination et masquage ;
+- modèle d'événement pour les nouveaux morceaux, favoris publics et playlists publiques.
 
 Les suggestions automatiques, l'activité des comptes suivis, les capsules sonores et
 les salles d'écoute restent prévues dans les jalons suivants.

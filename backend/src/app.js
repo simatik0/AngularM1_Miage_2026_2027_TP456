@@ -16,10 +16,20 @@ import { RevokedToken } from "./models/RevokedToken.js";
 import { Friendship } from "./models/Friendship.js";
 import { Block } from "./models/Block.js";
 import { Notification } from "./models/Notification.js";
+import { SocialEvent } from "./models/SocialEvent.js";
 import { getAudioBucket, storeAudioFile } from "./audio-storage.js";
 import { registerStudioRoutes } from "./studio-routes.js";
 import { registerDiscoverRoutes } from "./discover-routes.js";
 import { COVER_TYPES, MAX_COVER_SIZE, readCoverUpload, validateCover } from "./cover-image.js";
+
+async function recordSocialEvent(event) {
+  if (mongoose.connection.readyState !== 1) return;
+  try {
+    await SocialEvent.create(event);
+  } catch (error) {
+    console.error("[activity] Impossible d’enregistrer l’événement social", error);
+  }
+}
 
 // Le disque sert uniquement de zone temporaire avant le stockage audio dans GridFS.
 const UPLOADS = path.resolve("data/uploads");
@@ -448,6 +458,18 @@ export function createApp() {
         { new: true, runValidators: true },
       );
       if (!user) return res.status(404).json({ message: "Utilisateur inconnu" });
+      if (profileVisibility !== undefined) {
+        const defaultVisibility = profileVisibility === "public" ? "public" : "private";
+        await Track.updateMany(
+          { ownerId: req.auth.sub },
+          {
+            $set: {
+              visibility: defaultVisibility,
+              publishedAt: defaultVisibility === "public" ? new Date() : null,
+            },
+          },
+        );
+      }
       console.log(`[user] Profil mis à jour : ${user.id}`);
       return res.json(user.toPublic());
     } catch (error) {
@@ -736,6 +758,86 @@ export function createApp() {
     }
   });
 
+  app.get("/api/users/:id/followers", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(404).json({ message: "Utilisateur inconnu" });
+      }
+      if (!(await User.exists({ _id: req.params.id })) || await isBlockedByAnyone(req.auth.sub, req.params.id)) {
+        return res.status(404).json({ message: "Utilisateur inconnu" });
+      }
+      const relations = await Friendship.find({
+        recipientId: req.params.id,
+        status: "accepted",
+      }).lean();
+      const users = await User.find({
+        _id: { $in: relations.map((relation) => relation.requesterId) },
+      }).lean();
+      const outgoing = await Friendship.find({
+        requesterId: req.auth.sub,
+        recipientId: { $in: users.map((user) => user._id) },
+      }).lean();
+      const statusById = new Map(outgoing.map((relation) => [
+        String(relation.recipientId),
+        relation.status,
+      ]));
+      res.json(users.map((user) => ({
+        id: String(user._id),
+        name: user.name,
+        bio: user.bio || "",
+        hasProfileImage: Boolean(user.hasProfileImage),
+        profileVisibility: user.profileVisibility || "private",
+        createdAt: user.createdAt,
+        followStatus: String(user._id) === String(req.auth.sub)
+          ? "self"
+          : statusById.get(String(user._id)) || "none",
+      })));
+    } catch (error) {
+      console.error("[followers] Erreur de liste du profil", error);
+      next(error);
+    }
+  });
+
+  app.get("/api/users/:id/following", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(404).json({ message: "Utilisateur inconnu" });
+      }
+      if (!(await User.exists({ _id: req.params.id })) || await isBlockedByAnyone(req.auth.sub, req.params.id)) {
+        return res.status(404).json({ message: "Utilisateur inconnu" });
+      }
+      const relations = await Friendship.find({
+        requesterId: req.params.id,
+        status: "accepted",
+      }).lean();
+      const users = await User.find({
+        _id: { $in: relations.map((relation) => relation.recipientId) },
+      }).lean();
+      const outgoing = await Friendship.find({
+        requesterId: req.auth.sub,
+        recipientId: { $in: users.map((user) => user._id) },
+      }).lean();
+      const statusById = new Map(outgoing.map((relation) => [
+        String(relation.recipientId),
+        relation.status,
+      ]));
+      res.json(users.map((user) => ({
+        id: String(user._id),
+        name: user.name,
+        bio: user.bio || "",
+        hasProfileImage: Boolean(user.hasProfileImage),
+        profileVisibility: user.profileVisibility || "private",
+        createdAt: user.createdAt,
+        followStatus: String(user._id) === String(req.auth.sub)
+          ? "self"
+          : statusById.get(String(user._id)) || "none",
+      })));
+    } catch (error) {
+      console.error("[following] Erreur de liste du profil", error);
+      next(error);
+    }
+  });
+
   app.get("/api/friends/requests", auth, async (req, res, next) => {
     try {
       const requests = await Friendship.find({
@@ -832,6 +934,83 @@ export function createApp() {
       res.status(204).end();
     } catch (error) {
       console.error("[notifications] Erreur lecture globale", error);
+      next(error);
+    }
+  });
+
+  app.get("/api/activity", auth, async (req, res, next) => {
+    try {
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 10));
+      const type = ["track_added", "track_favorited", "playlist_created", "playlist_track_added"].includes(req.query.type)
+        ? req.query.type
+        : null;
+      const relationships = await Friendship.find({
+        requesterId: req.auth.sub,
+        status: "accepted",
+      }).select("recipientId -_id").lean();
+      const followedIds = relationships.map((relation) => String(relation.recipientId));
+      if (!followedIds.length) {
+        return res.json({ items: [], page, limit, total: 0, pages: 1 });
+      }
+      const filter = {
+        actorId: { $in: followedIds },
+        hiddenBy: { $ne: req.auth.sub },
+        ...(type ? { type } : {}),
+      };
+      const [events, total] = await Promise.all([
+        SocialEvent.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+        SocialEvent.countDocuments(filter),
+      ]);
+      const actorIds = [...new Set(events.map((event) => String(event.actorId)))];
+      const actors = await User.find({ _id: { $in: actorIds } }).lean();
+      const visibleEvents = [];
+      for (const event of events) {
+        if (await isBlockedByAnyone(event.actorId, req.auth.sub)) continue;
+        visibleEvents.push(event);
+      }
+      const actorById = new Map(actors.map((actor) => [String(actor._id), actor]));
+      res.json({
+        items: visibleEvents.map((event) => {
+          const actor = actorById.get(String(event.actorId));
+          return {
+            id: String(event._id),
+            type: event.type,
+            resourceId: event.resourceId,
+            title: event.title,
+            createdAt: event.createdAt,
+            actor: actor ? {
+              id: String(actor._id),
+              name: actor.name,
+              hasProfileImage: Boolean(actor.hasProfileImage),
+            } : null,
+          };
+        }),
+        page,
+        limit,
+        total,
+        pages: Math.max(1, Math.ceil(total / limit)),
+      });
+    } catch (error) {
+      console.error("[activity] Erreur de liste", error);
+      next(error);
+    }
+  });
+
+  app.put("/api/activity/:id/hide", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(404).json({ message: "Activité introuvable" });
+      }
+      const event = await SocialEvent.findByIdAndUpdate(
+        req.params.id,
+        { $addToSet: { hiddenBy: req.auth.sub } },
+        { new: true },
+      );
+      if (!event) return res.status(404).json({ message: "Activité introuvable" });
+      res.json({ id: event.id, hidden: true });
+    } catch (error) {
+      console.error("[activity] Erreur de masquage", error);
       next(error);
     }
   });
@@ -1043,10 +1222,24 @@ export function createApp() {
       ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
       const total = allTracks.length;
       const items = allTracks.slice((page - 1) * limit, page * limit);
+      const uniqueOwnerIds = [...new Set(items.map((track) => String(track.ownerId)))];
+      const owners = await Promise.all(uniqueOwnerIds.map(async (ownerId) => {
+        const owner = await User.findById(ownerId).select("name hasProfileImage");
+        return [ownerId, owner];
+      }));
+      const ownerById = new Map(owners);
       const publicItems = items.map((track) => ({
         ...track,
         id: String(track._id),
         ownerId: String(track.ownerId),
+        author: (() => {
+          const owner = ownerById.get(String(track.ownerId));
+          return {
+            id: String(track.ownerId),
+            name: owner?.name || "Utilisateur",
+            hasProfileImage: Boolean(owner?.hasProfileImage),
+          };
+        })(),
         bpm: track.bpm ?? null,
         key: track.key || "",
         tuning: track.tuning || "",
@@ -1140,6 +1333,11 @@ export function createApp() {
         const metadata = parseTrackMetadata(req.body);
         const cover = coverFile ? await readCoverUpload(coverFile) : null;
         const audioFileId = await storeAudioFile(req.file, req.auth.sub);
+        const owner = await User.findById(req.auth.sub).select("profileVisibility");
+        const defaultVisibility = owner?.profileVisibility === "private" ? "private" : "public";
+        const visibility = ["public", "friends", "private"].includes(req.body.visibility)
+          ? req.body.visibility
+          : defaultVisibility;
         let track;
         try {
           track = await Track.create({
@@ -1149,9 +1347,8 @@ export function createApp() {
             audioFileId,
             mimeType: req.file.mimetype,
             size: req.file.size,
-            visibility: ["public", "friends", "private"].includes(req.body.visibility)
-              ? req.body.visibility
-              : "private",
+            visibility,
+            publishedAt: visibility === "public" ? new Date() : null,
             ...analysis,
             ...metadata,
             ...(cover ? { hasCover: true, coverImage: cover.buffer, coverMimeType: cover.mimeType } : {}),
@@ -1166,6 +1363,13 @@ export function createApp() {
         }
 
         if (["public", "friends"].includes(track.visibility)) {
+          await recordSocialEvent({
+            actorId: req.auth.sub,
+            type: "track_added",
+            resourceId: track.id,
+            title: track.title,
+            visibility: track.visibility,
+          });
           const friendships = await Friendship.find({
             recipientId: req.auth.sub,
             status: "accepted",
@@ -1264,6 +1468,15 @@ export function createApp() {
       if (!track) return res.status(404).json({ message: "Piste inconnue" });
       if (updates.visibility) {
         console.log(`[tracks] Visibilité de ${track.id} : ${updates.visibility}`);
+        if (["public", "friends"].includes(track.visibility)) {
+          await recordSocialEvent({
+            actorId: req.auth.sub,
+            type: "track_added",
+            resourceId: track.id,
+            title: track.title,
+            visibility: track.visibility,
+          });
+        }
       }
       return res.json(track.toPublic());
     } catch (error) {
@@ -1288,7 +1501,17 @@ export function createApp() {
       if (!name || name.length > 60) {
         return res.status(400).json({ message: "Le nom de la playlist doit contenir de 1 à 60 caractères" });
       }
-      const playlist = await Playlist.create({ ownerId: req.auth.sub, name });
+      const visibility = req.body?.visibility === "public" ? "public" : "private";
+      const playlist = await Playlist.create({ ownerId: req.auth.sub, name, visibility });
+      if (visibility === "public") {
+        await recordSocialEvent({
+          actorId: req.auth.sub,
+          type: "playlist_created",
+          resourceId: playlist.id,
+          title: playlist.name,
+          visibility: "public",
+        });
+      }
       return res.status(201).json(playlist.toPublic());
     } catch (error) {
       console.error("[playlists] Erreur de création", error);
@@ -1320,9 +1543,47 @@ export function createApp() {
         { new: true, runValidators: true },
       );
       if (!playlist) return res.status(404).json({ message: "Playlist inconnue" });
+      if (action === "add" && playlist.visibility === "public") {
+        const track = await Track.findById(trackId).select("title");
+        await recordSocialEvent({
+          actorId: req.auth.sub,
+          type: "playlist_track_added",
+          resourceId: playlist.id,
+          title: `${playlist.name} · ${track?.title || "Morceau"}`,
+          visibility: "public",
+        });
+      }
       return res.json(playlist.toPublic());
     } catch (error) {
       console.error(`[playlists] Erreur de modification ${req.params.id}`, error);
+      return next(error);
+    }
+  });
+
+  app.put("/api/playlists/:id/visibility", auth, async (req, res, next) => {
+    try {
+      const visibility = req.body?.visibility;
+      if (!["public", "private"].includes(visibility)) {
+        return res.status(400).json({ message: "Visibilité de playlist invalide" });
+      }
+      const playlist = await Playlist.findOneAndUpdate(
+        { _id: req.params.id, ownerId: req.auth.sub },
+        { $set: { visibility } },
+        { new: true, runValidators: true },
+      );
+      if (!playlist) return res.status(404).json({ message: "Playlist inconnue" });
+      if (visibility === "public") {
+        await recordSocialEvent({
+          actorId: req.auth.sub,
+          type: "playlist_created",
+          resourceId: playlist.id,
+          title: playlist.name,
+          visibility: "public",
+        });
+      }
+      return res.json(playlist.toPublic());
+    } catch (error) {
+      console.error(`[playlists] Erreur de visibilité ${req.params.id}`, error);
       return next(error);
     }
   });
@@ -1415,6 +1676,18 @@ export function createApp() {
         { new: true, runValidators: true },
       );
       if (!favorite) return res.status(404).json({ message: "Favori introuvable" });
+      if (visibility === "public") {
+        const track = await Track.findById(req.params.trackId).select("title");
+        if (track) {
+          await recordSocialEvent({
+            actorId: req.auth.sub,
+            type: "track_favorited",
+            resourceId: req.params.trackId,
+            title: track.title,
+            visibility: "public",
+          });
+        }
+      }
       res.json(favorite.toPublic());
     } catch (error) {
       console.error("[favorites] Erreur de visibilité", error);
@@ -1453,6 +1726,15 @@ export function createApp() {
           type: "track_favorited",
           resourceId: String(trackId),
           message: `a ajouté votre piste « ${track.title} » à ses favoris`,
+        });
+      }
+      if (!alreadyFavorited && favorite.visibility === "public") {
+        await recordSocialEvent({
+          actorId: req.auth.sub,
+          type: "track_favorited",
+          resourceId: String(trackId),
+          title: track.title,
+          visibility: "public",
         });
       }
 

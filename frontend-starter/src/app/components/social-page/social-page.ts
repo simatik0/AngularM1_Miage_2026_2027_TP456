@@ -1,97 +1,75 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { User } from '../../shared/models/user.model';
-import { Track } from '../../shared/models/track.model';
-import { FriendRequest, SocialService } from '../../shared/services/social.service';
+import { SocialActivity, SocialService } from '../../shared/services/social.service';
 
 @Component({
-  imports: [FormsModule, RouterLink],
+  imports: [DatePipe, FormsModule, RouterLink],
   templateUrl: './social-page.html',
   styleUrl: './social-page.css',
 })
 export class SocialPageComponent {
   private readonly social = inject(SocialService);
   private readonly destroyRef = inject(DestroyRef);
-  readonly userQuery = signal('');
-  readonly trackQuery = signal('');
-  readonly users = signal<User[]>([]);
-  readonly tracks = signal<Track[]>([]);
-  readonly following = signal<User[]>([]);
-  readonly followers = signal<User[]>([]);
-  readonly requests = signal<FriendRequest[]>([]);
+  readonly activityQuery = signal('');
+  readonly activity = signal<SocialActivity[]>([]);
+  readonly activityPage = signal(1);
+  readonly activityPages = signal(1);
+  readonly activityType = signal('');
+  readonly activityLoading = signal(false);
   readonly avatarUrls = signal<Record<string, string>>({});
   readonly message = signal('');
   readonly error = signal('');
+  readonly filteredActivity = computed(() => {
+    const query = this.activityQuery().trim().toLocaleLowerCase();
+    if (!query) return this.activity();
+    return this.activity().filter((item) => {
+      const name = item.actor?.name || '';
+      return name.toLocaleLowerCase().includes(query) ||
+        item.title.toLocaleLowerCase().includes(query);
+    });
+  });
 
   constructor() {
     this.destroyRef.onDestroy(() => {
       Object.values(this.avatarUrls()).forEach((url) => URL.revokeObjectURL(url));
     });
-    this.loadFollowing();
-    this.loadFollowers();
-    this.loadRequests();
+    this.loadActivity();
   }
 
-  loadFollowing(): void {
-    this.social.following().subscribe({
-      next: (following) => {
-        this.following.set(following);
-        this.loadAvatars(following);
+  setActivityQuery(event: Event): void {
+    this.activityQuery.set((event.target as HTMLInputElement).value);
+  }
+
+  loadActivity(page = this.activityPage()): void {
+    this.activityLoading.set(true);
+    this.social.activity(page, 10, this.activityType()).pipe(
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (response) => {
+        this.activity.set(response.items);
+        this.activityPage.set(response.page);
+        this.activityPages.set(response.pages);
+        this.loadAvatars(response.items.flatMap((item) => item.actor ? [item.actor] : []));
       },
-      error: () => this.error.set('Impossible de charger les abonnements.'),
+      error: () => this.error.set('Impossible de charger le fil d’activité.'),
+      complete: () => this.activityLoading.set(false),
     });
   }
 
-  loadFollowers(): void {
-    this.social.followers().subscribe({
-      next: (followers) => {
-        this.followers.set(followers);
-        this.loadAvatars(followers);
-      },
-      error: () => this.error.set('Impossible de charger les abonnés.'),
-    });
+  setActivityType(type: string): void {
+    this.activityType.set(type);
+    this.loadActivity(1);
   }
 
-  loadRequests(): void {
-    this.social.requests().subscribe({
-      next: (requests) => {
-        this.requests.set(requests);
-        this.loadAvatars(requests.map((request) => request.requester));
-      },
-      error: () => this.error.set('Impossible de charger les demandes.'),
-    });
-  }
-
-  searchUsers(): void {
-    this.error.set('');
-    this.social.searchUsers(this.userQuery()).subscribe({
-      next: (users) => {
-        this.users.set(users);
-        this.loadAvatars(users);
-      },
-      error: () => this.error.set('Impossible de rechercher des utilisateurs.'),
-    });
-  }
-
-  searchTracks(): void {
-    this.error.set('');
-    this.social.searchTracks(this.trackQuery()).subscribe({
-      next: (tracks) => this.tracks.set(tracks),
-      error: () => this.error.set('Impossible de rechercher des morceaux.'),
-    });
-  }
-
-  accept(request: FriendRequest): void {
-    this.social.acceptRequest(request.requester.id).subscribe({
-      next: () => {
-        this.requests.update((items) => items.filter((item) => item.id !== request.id));
-        this.message.set(`${request.requester.name} vous suit maintenant.`);
-        this.loadFollowers();
-      },
-      error: () => this.error.set('Impossible d’accepter la demande.'),
-    });
+  activityLabel(item: SocialActivity): string {
+    if (item.type === 'track_favorited') return 'a ajouté un morceau à ses favoris';
+    if (item.type === 'playlist_created') return 'a créé une playlist publique';
+    if (item.type === 'playlist_track_added') return 'a ajouté un morceau à une playlist publique';
+    return 'a publié un nouveau morceau';
   }
 
   private loadAvatars(users: Array<Pick<User, 'id' | 'hasProfileImage'>>): void {

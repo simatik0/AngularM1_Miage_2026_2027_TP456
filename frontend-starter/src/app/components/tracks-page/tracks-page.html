@@ -185,9 +185,18 @@
                   <div class="track-row__identity">
                     <h3 [id]="'track-' + track.id">{{ track.title }}</h3>
                     <p class="filename">{{ track.originalName }}</p>
-                    <small class="track-source">
-                      {{ track.isOwnedByViewer === false ? 'Ajouté à ma bibliothèque' : 'Mon morceau importé' }}
-                    </small>
+                    @if (track.isOwnedByViewer !== false) {
+                      <small class="track-source track-source--own">Moi</small>
+                    } @else if (track.author; as author) {
+                      <a class="track-author" [routerLink]="['/profile', author.id]" [attr.aria-label]="'Voir le profil de ' + author.name">
+                        @if (authorAvatarUrl(track); as avatar) {
+                          <img [src]="avatar" [alt]="author.name" />
+                        } @else {
+                          <span aria-hidden="true">{{ author.name.charAt(0).toUpperCase() }}</span>
+                        }
+                        <b>{{ author.name }}</b>
+                      </a>
+                    }
                   </div>
                   <span class="track-format">{{ formatLabel(track.mimeType) }}</span>
                   <app-visibility-toggle [visibility]="track.visibility" [itemName]="track.title"
@@ -310,6 +319,12 @@
         <label for="new-playlist-name">Nom de la playlist</label>
         <input id="new-playlist-name" maxlength="60" required
           [value]="playlistDraftName()" (input)="setPlaylistDraftName($event)" />
+        <label for="new-playlist-visibility">Visibilité</label>
+        <select id="new-playlist-visibility" [value]="playlistDraftVisibility()"
+          (change)="setPlaylistDraftVisibility($event)">
+          <option value="private">Privée</option>
+          <option value="public">Publique</option>
+        </select>
         @if (playlistError()) { <p class="error" role="alert">{{ playlistError() }}</p> }
         <div class="playlist-dialog__actions">
           <button type="button" class="cancel-button" (click)="closePlaylistDialog()">Annuler</button>

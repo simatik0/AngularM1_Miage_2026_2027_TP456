@@ -1,120 +1,73 @@
 <section class="social-page">
-  <p class="eyebrow">COMMUNAUTÉ</p>
-  <h1>Abonnements<span class="heading-period">.</span></h1>
+  <header class="social-header">
+    <div>
+      <p class="eyebrow">COMMUNAUTÉ</p>
+      <h1>Activité<span class="heading-period">.</span></h1>
+    </div>
+  </header>
 
   @if (message()) { <p class="success" role="status">{{ message() }}</p> }
   @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
-  <section class="social-section">
-    <h2>Rechercher des utilisateurs</h2>
-    <form (submit)="$event.preventDefault(); searchUsers()">
-      <input type="search" [(ngModel)]="userQuery" name="userQuery" placeholder="Nom ou email" />
-      <button type="submit">Rechercher</button>
-    </form>
-    <div class="social-people-list">
-      @for (user of users(); track user.id) {
-        <article class="social-user-row">
-          <a class="social-person" [routerLink]="['/profile', user.id]">
-            <span class="social-avatar">
-              @if (avatarUrls()[user.id]; as avatar) {
-                <img [src]="avatar" alt="" />
-              } @else {
-                <span aria-hidden="true">{{ user.name.charAt(0).toUpperCase() }}</span>
-              }
-            </span>
-            <strong>{{ user.name }}</strong>
-          </a>
-          <small>{{ user.profileVisibility === 'public' ? 'Profil public' : 'Profil privé' }}</small>
-        </article>
-      } @empty {
-        <p class="social-empty">Recherchez un profil pour le découvrir.</p>
-      }
+  <section class="social-section activity-section">
+    <div class="activity-heading">
+      <div class="activity-tools">
+        <label class="activity-search">
+          <span class="visually-hidden">Filtrer les activités par personne ou titre</span>
+          <input type="search" placeholder="Filtrer les activités…"
+            [value]="activityQuery()" (input)="setActivityQuery($event)" />
+        </label>
+        <label>
+          <span class="visually-hidden">Filtrer l’activité par type</span>
+          <select [value]="activityType()" (change)="setActivityType($any($event.target).value)">
+            <option value="">Tout</option>
+            <option value="track_added">Morceaux</option>
+            <option value="track_favorited">Favoris</option>
+            <option value="playlist_created">Playlists</option>
+            <option value="playlist_track_added">Ajouts playlist</option>
+          </select>
+        </label>
+      </div>
     </div>
-  </section>
-
-  <section class="social-section">
-    <h2>Demandes pour vous suivre</h2>
-    <div class="social-people-list">
-      @for (request of requests(); track request.id) {
-        <article class="social-user-row">
-          <a class="social-person" [routerLink]="['/profile', request.requester.id]">
-            <span class="social-avatar">
-              @if (avatarUrls()[request.requester.id]; as avatar) {
-                <img [src]="avatar" alt="" />
-              } @else {
-                <span aria-hidden="true">{{ request.requester.name.charAt(0).toUpperCase() }}</span>
-              }
-            </span>
-            <strong>{{ request.requester.name }}</strong>
-          </a>
-          <button type="button" (click)="accept(request)">Accepter</button>
-        </article>
-      } @empty {
-        <p class="social-empty">Aucune demande en attente.</p>
-      }
-    </div>
-  </section>
-
-  <section class="social-section">
-    <h2>Comptes que vous suivez</h2>
-    <div class="social-people-list">
-      @for (user of following(); track user.id) {
-        <article class="social-user-row">
-          <a class="social-person" [routerLink]="['/profile', user.id]">
-            <span class="social-avatar">
-              @if (avatarUrls()[user.id]; as avatar) {
-                <img [src]="avatar" alt="" />
-              } @else {
-                <span aria-hidden="true">{{ user.name.charAt(0).toUpperCase() }}</span>
-              }
-            </span>
-            <strong>{{ user.name }}</strong>
-          </a>
-        </article>
-      } @empty {
-        <p class="social-empty">Vous ne suivez encore aucun compte.</p>
-      }
-    </div>
-  </section>
-
-  <section class="social-section">
-    <h2>Vos abonnés</h2>
-    <div class="social-people-list">
-      @for (user of followers(); track user.id) {
-        <article class="social-user-row">
-          <a class="social-person" [routerLink]="['/profile', user.id]">
-            <span class="social-avatar">
-              @if (avatarUrls()[user.id]; as avatar) {
-                <img [src]="avatar" alt="" />
-              } @else {
-                <span aria-hidden="true">{{ user.name.charAt(0).toUpperCase() }}</span>
-              }
-            </span>
-            <strong>{{ user.name }}</strong>
-          </a>
-        </article>
-      } @empty {
-        <p class="social-empty">Vous n’avez pas encore d’abonnés.</p>
-      }
-    </div>
-  </section>
-
-  <section class="social-section">
-    <h2>Recherche globale de morceaux</h2>
-    <form (submit)="$event.preventDefault(); searchTracks()">
-      <input type="search" [(ngModel)]="trackQuery" name="trackQuery"
-        placeholder="Titre, genre, tonalité ou BPM" />
-      <button type="submit">Rechercher</button>
-    </form>
-    <div class="social-people-list">
-      @for (track of tracks(); track track.id) {
-        <article class="social-user-row social-track-row">
-          <strong>{{ track.title }}</strong>
-          <small>{{ track.genre || 'Genre inconnu' }} · {{ track.key || 'Tonalité inconnue' }}</small>
-        </article>
-      } @empty {
-        @if (trackQuery()) { <p class="social-empty">Aucun morceau correspondant.</p> }
-      }
-    </div>
+    @if (activityLoading()) {
+      <p class="social-empty">Chargement du fil…</p>
+    } @else {
+      <div class="activity-list">
+        @for (item of filteredActivity(); track item.id) {
+          <article class="activity-row">
+            @if (item.actor; as actor) {
+              <a class="social-person" [routerLink]="['/profile', actor.id]">
+                <span class="social-avatar">
+                  @if (avatarUrls()[actor.id]; as avatar) {
+                    <img [src]="avatar" alt="" />
+                  } @else {
+                    <span aria-hidden="true">{{ actor.name.charAt(0).toUpperCase() }}</span>
+                  }
+                </span>
+              </a>
+              <div class="activity-content">
+                <p><a [routerLink]="['/profile', actor.id]"><strong>{{ actor.name }}</strong></a> {{ activityLabel(item) }}.</p>
+                <b>{{ item.title }}</b>
+                <small><time [attr.datetime]="item.createdAt">{{ item.createdAt | date:'dd MMM yyyy · HH:mm' }}</time></small>
+              </div>
+            } @else {
+              <div class="activity-content">
+                <p>{{ activityLabel(item) }}.</p>
+                <b>{{ item.title }}</b>
+              </div>
+            }
+          </article>
+        } @empty {
+          <p class="social-empty">Aucune activité récente de vos comptes suivis.</p>
+        }
+      </div>
+    }
+    @if (activityPages() > 1) {
+      <div class="activity-pager">
+        <button type="button" (click)="loadActivity(activityPage() - 1)" [disabled]="activityLoading() || activityPage() <= 1">Précédent</button>
+        <span>Page {{ activityPage() }} / {{ activityPages() }}</span>
+        <button type="button" (click)="loadActivity(activityPage() + 1)" [disabled]="activityLoading() || activityPage() >= activityPages()">Suivant</button>
+      </div>
+    }
   </section>
 </section>

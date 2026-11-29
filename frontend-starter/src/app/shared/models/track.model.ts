@@ -2,6 +2,11 @@
 export interface Track {
   id: string;
   ownerId?: string;
+  author?: {
+    id: string;
+    name: string;
+    hasProfileImage: boolean;
+  };
   title: string;
   originalName: string;
   mimeType: string;

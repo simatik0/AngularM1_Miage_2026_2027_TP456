@@ -41,6 +41,7 @@ describe('DiscoverPageComponent', () => {
   }
 
   beforeEach(() => {
+    sessionStorage.clear();
     vi.useFakeTimers();
     render.mockClear();
     TestBed.configureTestingModule({

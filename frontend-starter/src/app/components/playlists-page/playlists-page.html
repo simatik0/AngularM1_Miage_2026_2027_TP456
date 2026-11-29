@@ -25,6 +25,14 @@
               <p>{{ playlist.trackIds.length }} piste{{ playlist.trackIds.length === 1 ? '' : 's' }}</p>
             </div>
             <div class="playlist-card__actions">
+              <label class="playlist-visibility">
+                <span>Visibilité</span>
+                <select [value]="playlist.visibility"
+                  (change)="changeVisibility(playlist, $any($event.target).value)">
+                  <option value="private">Privée</option>
+                  <option value="public">Publique</option>
+                </select>
+              </label>
               <button type="button" (click)="playPlaylist(playlist)" [disabled]="!tracksFor(playlist).length">
                 Lire la playlist
               </button>

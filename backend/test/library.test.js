@@ -121,6 +121,8 @@ test("GET /api/tracks mélange les imports et les pistes sauvegardées encore ac
         ["Mon upload", true, true],
       ],
     );
+    assert.ok(body.items.every((track) => track.author?.id));
+    assert.equal(body.items.find((track) => track.title === "Piste publique").author.name, "Utilisateur");
   } finally {
     Track.find = originals.trackFind;
     LibraryEntry.find = originals.libraryFind;

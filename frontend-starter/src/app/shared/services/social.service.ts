@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { User } from '../models/user.model';
 import { Track } from '../models/track.model';
+import { Page } from '../models/page.model';
 
 export interface FriendRequest {
   id: string;
@@ -27,6 +28,19 @@ export interface SocialNotification {
   } | null;
 }
 
+export interface SocialActivity {
+  id: string;
+  type: 'track_added' | 'track_favorited' | 'playlist_created' | 'playlist_track_added';
+  resourceId: string;
+  title: string;
+  createdAt: string;
+  actor: {
+    id: string;
+    name: string;
+    hasProfileImage: boolean;
+  } | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class SocialService {
   private readonly http = inject(HttpClient);
@@ -41,6 +55,14 @@ export class SocialService {
 
   following() {
     return this.http.get<User[]>('/api/friends');
+  }
+
+  profileFollowers(userId: string) {
+    return this.http.get<User[]>(`/api/users/${userId}/followers`);
+  }
+
+  profileFollowing(userId: string) {
+    return this.http.get<User[]>(`/api/users/${userId}/following`);
   }
 
   followers() {
@@ -92,6 +114,12 @@ export class SocialService {
 
   refuseRequest(requestId: string) {
     return this.http.delete<void>(`/api/friends/requests/${requestId}`);
+  }
+
+  activity(page = 1, limit = 10, type = '') {
+    const params: Record<string, string | number> = { page, limit };
+    if (type) params['type'] = type;
+    return this.http.get<Page<SocialActivity>>('/api/activity', { params });
   }
 
   publicProfile(userId: string) {

@@ -282,15 +282,15 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 
 ## Activité des comptes suivis
 
-- [ ] Modèle d'événement social.
-- [ ] Événement à l'ajout d'un morceau.
+- [x] Modèle d'événement social.
+- [x] Événement à l'ajout d'un morceau.
 - [ ] Événement à la création d'une capsule.
-- [ ] Événement à la création d'une playlist publique.
-- [ ] Événement à un nouveau favori public.
-- [ ] Filtrer l'activité par type.
-- [ ] Limiter l'activité aux abonnés autorisés.
-- [ ] Prévoir la pagination du fil.
-- [ ] Permettre de masquer un événement.
+- [x] Événement à la création d'une playlist publique.
+- [x] Événement à un nouveau favori public.
+- [x] Filtrer l'activité par type.
+- [x] Limiter l'activité aux abonnés autorisés.
+- [x] Prévoir la pagination du fil.
+- [x] Permettre de masquer un événement.
 
 ## Signalement et modération
 

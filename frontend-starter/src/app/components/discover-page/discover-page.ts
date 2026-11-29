@@ -1,4 +1,5 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { TrackCoverComponent } from '../track-cover/track-cover';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
@@ -8,10 +9,13 @@ import { AudioPlaybackService } from '../../shared/services/audio-playback.servi
 import { DiscoverService } from '../../shared/services/discover.service';
 import { FavoriteService } from '../../shared/services/favorite.service';
 import { CreationRendererService } from '../../shared/studio/creation-renderer.service';
+import { SocialService } from '../../shared/services/social.service';
+import { User } from '../../shared/models/user.model';
 
 const POPULAR_LIMIT = 6;
 const RECENT_LIMIT = 12;
 const SEARCH_DELAY_MS = 300;
+const DISCOVER_STATE_KEY = 'retrosound.discoverState';
 
 interface Sections {
   popular: DiscoverPage;
@@ -24,13 +28,14 @@ interface Sections {
  * les contenus privés côté serveur.
  */
 @Component({
-  imports: [DatePipe, NgTemplateOutlet, TrackCoverComponent],
+  imports: [DatePipe, NgTemplateOutlet, RouterLink, TrackCoverComponent],
   templateUrl: './discover-page.html',
   styleUrl: './discover-page.css',
 })
 export class DiscoverPageComponent {
   private readonly discover = inject(DiscoverService);
   private readonly favorites = inject(FavoriteService);
+  private readonly social = inject(SocialService);
   private readonly renderer = inject(CreationRendererService);
   private readonly destroyRef = inject(DestroyRef);
   readonly playback = inject(AudioPlaybackService);
@@ -50,32 +55,94 @@ export class DiscoverPageComponent {
   readonly error = signal('');
   readonly actionError = signal('');
   readonly favoriteBusy = signal<ReadonlySet<string>>(new Set());
+  readonly searchMode = signal<'content' | 'people'>('content');
+  readonly people = signal<User[]>([]);
+  readonly peopleLoading = signal(false);
+  readonly peopleAvatars = signal<Record<string, string>>({});
 
-  readonly isFiltered = computed(() => this.query().trim() !== '' || this.type() !== 'all');
-  readonly isEmpty = computed(() => !this.loading() && !this.error() && this.total() === 0);
+  readonly isFiltered = computed(() =>
+    this.query().trim() !== '' || this.type() !== 'all' || this.searchMode() === 'people',
+  );
+  readonly isEmpty = computed(() =>
+    this.searchMode() === 'content' && !this.loading() && !this.error() && this.total() === 0,
+  );
 
   constructor() {
-    const criteria = computed(() => ({ q: this.query().trim(), type: this.type() }));
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(DISCOVER_STATE_KEY) || 'null') as
+        | { query?: string; type?: DiscoverType; searchMode?: 'content' | 'people' }
+        | null;
+      if (saved) {
+        this.query.set(saved.query || '');
+        this.type.set(saved.type || 'all');
+        this.searchMode.set(saved.searchMode || 'content');
+      }
+    } catch {
+      sessionStorage.removeItem(DISCOVER_STATE_KEY);
+    }
+    const criteria = computed(() => ({
+      q: this.query().trim(),
+      type: this.type(),
+      mode: this.searchMode(),
+    }));
     toObservable(criteria).pipe(
       debounceTime(SEARCH_DELAY_MS),
-      distinctUntilChanged((a, b) => a.q === b.q && a.type === b.type),
+      distinctUntilChanged((a, b) => a.q === b.q && a.type === b.type && a.mode === b.mode),
       tap(() => {
         this.loading.set(true);
         this.error.set('');
       }),
-      // switchMap annule la requête précédente si la recherche change entre-temps.
-      switchMap(({ q, type }) => this.fetch(q, type)),
+      switchMap(({ q, type, mode }) => {
+        if (mode === 'people') {
+          this.peopleLoading.set(true);
+          this.loading.set(false);
+          return this.social.searchUsers(q).pipe(
+            map((users) => ({ mode: 'people' as const, users })),
+            catchError((error: unknown) => {
+              console.error('[DiscoverPage] Recherche de personnes impossible', error);
+              this.error.set('Impossible de rechercher des personnes. Réessayez.');
+              this.peopleLoading.set(false);
+              return of({ mode: 'people' as const, users: [] });
+            }),
+          );
+        }
+        return this.fetch(q, type).pipe(map((sections) => ({
+          mode: 'content' as const,
+          sections,
+        })));
+      }),
       takeUntilDestroyed(this.destroyRef),
-    ).subscribe((sections) => {
+    ).subscribe((result) => {
+      if (result.mode === 'people') {
+        this.people.set(result.users);
+        this.peopleLoading.set(false);
+        this.loadPeopleAvatars(result.users);
+        return;
+      }
       this.loading.set(false);
-      if (!sections) return;
-      this.popular.set(sections.popular.items);
-      this.recent.set(sections.recent.items);
-      this.total.set(sections.recent.total);
+      if (!result.sections) return;
+      this.popular.set(result.sections.popular.items);
+      this.recent.set(result.sections.recent.items);
+      this.total.set(result.sections.recent.total);
     });
   }
 
   reload(): void {
+    if (this.searchMode() === 'people') {
+      this.peopleLoading.set(true);
+      this.social.searchUsers(this.query().trim()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (users) => {
+          this.people.set(users);
+          this.peopleLoading.set(false);
+          this.loadPeopleAvatars(users);
+        },
+        error: () => {
+          this.error.set('Impossible de rechercher des personnes. Réessayez.');
+          this.peopleLoading.set(false);
+        },
+      });
+      return;
+    }
     this.loading.set(true);
     this.error.set('');
     this.fetch(this.query().trim(), this.type()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe((sections) => {
@@ -89,15 +156,45 @@ export class DiscoverPageComponent {
 
   setQuery(value: string): void {
     this.query.set(value);
+    this.saveDiscoverState();
   }
 
   clearSearch(): void {
     this.query.set('');
     this.type.set('all');
+    this.searchMode.set('content');
+    this.saveDiscoverState();
   }
 
   setType(type: DiscoverType): void {
     this.type.set(type);
+    this.saveDiscoverState();
+  }
+
+  setSearchMode(mode: 'content' | 'people'): void {
+    this.searchMode.set(mode);
+    this.saveDiscoverState();
+  }
+
+  private saveDiscoverState(): void {
+    sessionStorage.setItem(DISCOVER_STATE_KEY, JSON.stringify({
+      query: this.query(),
+      type: this.type(),
+      searchMode: this.searchMode(),
+    }));
+  }
+
+  private loadPeopleAvatars(users: User[]): void {
+    for (const user of users) {
+      if (!user.hasProfileImage || this.peopleAvatars()[user.id]) continue;
+      this.social.publicAvatar(user.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (image) => this.peopleAvatars.update((avatars) => ({
+          ...avatars,
+          [user.id]: URL.createObjectURL(image),
+        })),
+        error: () => undefined,
+      });
+    }
   }
 
   // ---- Écoute avec le lecteur du site ------------------------------------

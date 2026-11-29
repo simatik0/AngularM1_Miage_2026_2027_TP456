@@ -1,6 +1,11 @@
 :host { display: block; width: min(980px, 100%); margin: 0 auto; }
-.instagram-profile { min-height: 30rem; }
-.profile-header { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: center; gap: clamp(2rem, 7vw, 5rem); padding: 1.5rem 2.5rem 2.5rem; }
+.instagram-profile { position: relative; min-height: 30rem; }
+.profile-navigation { position: fixed; z-index: 9; top: 98px; left: max(1rem, calc((100vw - 980px) / 2 - 3.75rem)); display: grid; width: 2.45rem; height: 2.45rem; place-items: center; }
+.profile-back-button { display: grid; width: 2.45rem; height: 2.45rem; min-height: 2.45rem; margin: 0; padding: 0.35rem; place-items: center; color: var(--text); text-decoration: none; background: var(--surface); border: 1px solid var(--camel); border-radius: 50%; box-shadow: 0 6px 16px var(--shadow); }
+.profile-back-button svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.profile-back-button svg circle { stroke: var(--camel); }
+.profile-back-button:hover { color: #fff; background: var(--accent); border-color: var(--accent); }
+.profile-header { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: center; gap: clamp(2rem, 7vw, 5rem); padding: 0.25rem 2.5rem 2.5rem; }
 .profile-avatar-wrap { position: relative; }
 .profile-avatar-button { width: 9.5rem; height: 9.5rem; min-height: 9.5rem; padding: 0.25rem; overflow: hidden; background: var(--surface); border: 2px solid var(--camel); border-radius: 50%; box-shadow: 0 10px 28px var(--shadow); }
 .profile-avatar-button img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
@@ -24,6 +29,8 @@
 .profile-stats div { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0.35rem; }
 .profile-stats strong { color: var(--text); }
 .profile-stats span { color: var(--muted); font-size: 0.82rem; }
+.profile-stats button { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0.35rem; min-height: auto; margin: 0; padding: 0; color: var(--text); background: transparent; border: 0; box-shadow: none; }
+.profile-stats button:hover, .profile-stats button:hover strong, .profile-stats button:hover span { color: var(--accent); }
 .profile-bio { max-width: 36rem; margin: 0.35rem 0; color: var(--text); line-height: 1.55; }
 .profile-bio-empty, .profile-bio-private { color: var(--muted); }
 .profile-member { color: var(--muted); }
@@ -59,9 +66,28 @@
 .blocked-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.65rem 0; border-bottom: 1px solid var(--line); }
 .blocked-row button { min-height: 2.1rem; padding: 0.35rem 0.65rem; font-size: 0.72rem; }
 .settings-logout { width: 100%; margin-top: 1.25rem; }
+.social-list-modal { position: relative; width: min(29rem, calc(100vw - 2rem)); max-height: min(42rem, calc(100vh - 2rem)); overflow: hidden; padding: 1.25rem 1.25rem 0.75rem; background: var(--surface-solid); border: 1px solid var(--line); border-radius: 1rem; box-shadow: 0 22px 60px rgb(0 0 0 / 38%); }
+.social-list-modal .eyebrow { margin: 0 0 0.2rem; }
+.social-list-modal h2 { margin: 0 0 0.75rem; }
+.social-list-scroll { max-height: min(34rem, calc(100vh - 9rem)); overflow-y: auto; border-top: 1px solid var(--line); }
+.social-list-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 4.25rem; border-bottom: 1px solid var(--line); }
+.social-list-person { display: flex; min-width: 0; align-items: center; gap: 0.75rem; color: var(--text); text-decoration: none; }
+.social-list-person strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.social-list-person:hover strong { color: var(--accent); }
+.social-list-avatar { display: grid; width: 3rem; height: 3rem; flex: 0 0 3rem; overflow: hidden; place-items: center; color: #fff; background: var(--accent); border-radius: 50%; }
+.social-list-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.social-list-follow { min-width: 5.5rem; min-height: 2.25rem; margin: 0; padding: 0.35rem 0.65rem; font-size: 0.72rem; }
+.social-list-follow.is-following { color: var(--text); background: var(--surface-soft); border-color: var(--line); box-shadow: none; }
+.social-list-empty { padding: 1.5rem 0; color: var(--muted); text-align: center; }
+.unfollow-backdrop { z-index: 110; }
+.unfollow-confirmation { width: min(24rem, calc(100vw - 2rem)); padding: 1.25rem; background: var(--surface-solid); border: 1px solid var(--line); border-radius: 1rem; text-align: center; box-shadow: 0 22px 60px rgb(0 0 0 / 38%); }
+.unfollow-confirmation h2 { margin: 0 0 0.5rem; }
+.unfollow-confirmation p { color: var(--muted); }
+.unfollow-confirmation__actions { display: flex; justify-content: center; gap: 0.5rem; }
 
 @media (max-width: 680px) {
   .profile-header { grid-template-columns: 105px minmax(0, 1fr); gap: 1.25rem; padding: 1rem 0.5rem 2rem; }
+  .profile-navigation { top: 126px; left: 0.75rem; }
   .profile-avatar-button { width: 6.5rem; height: 6.5rem; min-height: 6.5rem; }
   .profile-stats { flex-wrap: wrap; gap: 0.7rem 1.2rem; }
   .profile-stats div { grid-template-columns: 1fr; gap: 0; }

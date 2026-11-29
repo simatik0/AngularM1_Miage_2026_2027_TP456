@@ -216,6 +216,12 @@ input:focus-visible, button:focus-visible, audio:focus-visible { outline: 2px so
 .track-row__identity h3 { margin: 0; font-size: 1rem; }
 .track-row .filename { margin: 0.15rem 0 0; }
 .track-source { display: block; margin-top: 0.15rem; color: var(--accent); font-size: 0.62rem; }
+.track-source--own { font-weight: 800; }
+.track-author { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 1.5rem; margin-top: 0.12rem; color: var(--text); font-size: 0.68rem; text-decoration: none; }
+.track-author:hover b { color: var(--accent); text-decoration: underline; }
+.track-author img, .track-author > span { width: 1.45rem; height: 1.45rem; flex: 0 0 1.45rem; border-radius: 50%; object-fit: cover; }
+.track-author > span { display: grid; place-items: center; color: #F5EBD9; font-size: 0.58rem; font-weight: 900; background: var(--accent); }
+.track-author b { font-weight: 800; }
 .track-source-note { margin: 0.35rem 0 0 5.3rem; color: var(--muted); font-size: 0.62rem; }
 .track-row .track-format { flex: 0 0 auto; }
 .track-row__bpm, .track-row__date { color: var(--muted); font-size: 0.65rem; white-space: nowrap; }
