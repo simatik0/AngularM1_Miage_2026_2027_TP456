@@ -24,6 +24,34 @@
     <p class="error" role="alert">{{ actionError() }}</p>
   }
 
+  @if (creations().length) {
+    <section class="favorite-creations" aria-labelledby="favorite-creations-title">
+      <h2 id="favorite-creations-title">Créations du studio</h2>
+      <div class="favorite-track-list">
+        @for (item of creations(); track item.id) {
+          <article class="track-card track-row" [attr.aria-label]="item.title">
+            <div class="track-row__main">
+              <button class="icon-button favorite-button" type="button" (click)="removeCreation(item)"
+                aria-pressed="true" [attr.aria-label]="'Retirer ' + item.title + ' des favoris'">♥</button>
+              <app-track-cover class="track-cover" kind="studio" />
+              <div class="track-row__identity">
+                <h3>{{ item.title }}</h3>
+                <p class="filename">par {{ item.isOwn ? 'vous' : item.creator.name }} · {{ item.trackCount }} piste{{ (item.trackCount ?? 0) > 1 ? 's' : '' }}</p>
+              </div>
+              <span class="track-format">STUDIO</span>
+              <button class="track-row__listen" type="button" (click)="playCreation(item)"
+                [disabled]="audioLoading() && currentTrack()?.id === 'studio:' + item.id"
+                [attr.aria-label]="isCreationPlaying(item) ? 'Mettre en pause' : 'Écouter ' + item.title">
+                {{ isCreationPlaying(item) ? 'II' : '▶' }}
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    </section>
+    <h2 class="favorite-tracks-title">Morceaux</h2>
+  }
+
   @if (loading()) {
     <p role="status">Chargement de vos favoris…</p>
   } @else if (error()) {
@@ -37,7 +65,7 @@
               aria-pressed="true" [attr.aria-label]="'Retirer ' + track.title + ' des favoris'">
               ♥
             </button>
-            <span class="album-art" aria-hidden="true"><span>RS</span></span>
+            <app-track-cover class="track-cover" [trackId]="track.id" [hasCover]="track.hasCover" [title]="track.title" />
             <div class="track-row__identity">
               <h3 [id]="'fav-track-' + track.id">{{ track.title }}</h3>
               <p class="filename">{{ track.originalName }}</p>

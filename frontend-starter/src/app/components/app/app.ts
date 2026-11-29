@@ -10,6 +10,13 @@ import { SocialNotification, SocialService } from '../../shared/services/social.
 
 type Theme = 'dark' | 'light';
 
+/** Clé du choix de thème dans le navigateur (le brun est le thème par défaut). */
+export const THEME_STORAGE_KEY = 'gpc_theme';
+
+export function storedTheme(): Theme {
+  return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+}
+
 @Component({
   selector: 'app-root',
   imports: [DatePipe, RouterLink, RouterLinkActive, RouterOutlet, AudioPlayerComponent],
@@ -23,7 +30,8 @@ export class AppComponent {
   readonly notificationPinned = signal(false);
   readonly notifications = signal<SocialNotification[]>([]);
   readonly unreadCount = signal(0);
-  readonly theme = signal<Theme>('light');
+  /** Brun (sombre) par défaut ; le mode clair choisi est mémorisé. */
+  readonly theme = signal<Theme>(storedTheme());
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
@@ -32,16 +40,18 @@ export class AppComponent {
   private notificationCloseTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
-    const savedTheme = localStorage.getItem('retrosound-theme');
-    const currentTheme = savedTheme === 'dark' || savedTheme === 'light'
-      ? savedTheme
-      : this.document.documentElement.dataset['theme'] === 'dark'
-        ? 'dark'
-        : 'light';
-    this.theme.set(currentTheme);
-    this.document.documentElement.dataset['theme'] = this.theme();
     effect(() => {
-      if (this.auth.isAuthenticated()) this.loadNotifications();
+      const theme = this.theme();
+      this.document.documentElement.dataset['theme'] = theme;
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    });
+    effect(() => {
+      if (this.auth.isAuthenticated()) {
+        this.loadNotifications();
+      } else {
+        this.notifications.set([]);
+        this.unreadCount.set(0);
+      }
     });
     interval(15_000).pipe(
       takeUntilDestroyed(this.destroyRef),
@@ -51,10 +61,7 @@ export class AppComponent {
   }
 
   toggleTheme(): void {
-    const nextTheme: Theme = this.theme() === 'dark' ? 'light' : 'dark';
-    this.theme.set(nextTheme);
-    this.document.documentElement.dataset['theme'] = nextTheme;
-    localStorage.setItem('retrosound-theme', nextTheme);
+    this.theme.update((theme) => (theme === 'dark' ? 'light' : 'dark'));
   }
 
   toggleNotifications(): void {

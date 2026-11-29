@@ -440,61 +440,96 @@ test("GET /api/favorites/ids retourne uniquement la liste des trackIds de l'util
   }
 });
 
-test("GET /api/tracks/:id/audio refuse un favori privé qui n'est pas autrement accessible", async () => {
-  const viewerUserId = new mongoose.Types.ObjectId();
-  const ownerUserId = new mongoose.Types.ObjectId();
-  const trackId = new mongoose.Types.ObjectId();
-  const audioFileId = new mongoose.Types.ObjectId();
-
-  const originalFindOne = Track.findOne;
-  const originalFindById = Track.findById;
-  const originalFavExists = Favorite.exists;
-  const originalUserFindById = User.findById;
-  const originalFriendshipExists = Friendship.exists;
-  const originalBlockExists = Block.exists;
-  const originalRevokedExists = RevokedToken.exists;
+function withFakeAudio(t, audioFileId) {
   const originalGridFSBucket = Object.getOwnPropertyDescriptor(mongoose.mongo, "GridFSBucket");
   const originalDatabase = mongoose.connection.db;
-
   class FakeGridFSBucket {
     openDownloadStream(id) {
       assert.equal(String(id), String(audioFileId));
       return Readable.from([Buffer.from("fake audio stream")]);
     }
   }
-
-  Object.defineProperty(mongoose.mongo, "GridFSBucket", {
-    configurable: true,
-    writable: true,
-    value: FakeGridFSBucket,
-  });
+  Object.defineProperty(mongoose.mongo, "GridFSBucket", { configurable: true, writable: true, value: FakeGridFSBucket });
   mongoose.connection.db = {};
+  t.after(() => {
+    mongoose.connection.db = originalDatabase;
+    Object.defineProperty(mongoose.mongo, "GridFSBucket", originalGridFSBucket);
+  });
+}
+
+test("GET /api/tracks/:id/audio autorise la lecture d'un morceau public d'un autre utilisateur", async (t) => {
+  const viewerUserId = new mongoose.Types.ObjectId();
+  const ownerUserId = new mongoose.Types.ObjectId();
+  const trackId = new mongoose.Types.ObjectId();
+  const audioFileId = new mongoose.Types.ObjectId();
+  const originalFindOne = Track.findOne;
+  const originalFindById = Track.findById;
+  const originalRevokedExists = RevokedToken.exists;
+  const originalBlockExists = Block.exists;
+  const originalFriendshipExists = Friendship.exists;
+  const originalUserFindById = User.findById;
+  withFakeAudio(t, audioFileId);
   RevokedToken.exists = async () => null;
   Block.exists = async () => false;
   Friendship.exists = async () => false;
   User.findById = () => ({ select: async () => ({ profileVisibility: "public" }) });
 
-  // Track.findOne avec { ownerId: viewerUserId } renvoie null (le viewer n'est pas le propriétaire)
   Track.findOne = () => ({ select: async () => null });
-
-  // Favorite.exists renvoie true (le viewer a mis le morceau en favori)
-  Favorite.exists = async (filter) => {
-    return String(filter.userId) === String(viewerUserId) && String(filter.trackId) === String(trackId);
-  };
-
-  Track.findById = (id) => {
-    assert.equal(String(id), String(trackId));
-    return {
-      select: async () => ({
+  Track.findById = (id) => ({
+    select: async () => {
+      assert.equal(String(id), String(trackId));
+      return {
         _id: trackId,
         id: String(trackId),
         ownerId: ownerUserId,
         mimeType: "audio/mpeg",
-        visibility: "private",
+        visibility: "public",
         audioFileId,
-      }),
-    };
-  };
+      };
+    },
+  });
+
+  try {
+    const res = await fetch(`${base}/api/tracks/${trackId}/audio`, {
+      headers: { Authorization: `Bearer ${createToken(viewerUserId)}` },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(await res.text(), "fake audio stream");
+  } finally {
+    Track.findOne = originalFindOne;
+    Track.findById = originalFindById;
+    Block.exists = originalBlockExists;
+    Friendship.exists = originalFriendshipExists;
+    User.findById = originalUserFindById;
+    RevokedToken.exists = originalRevokedExists;
+  }
+});
+
+test("GET /api/tracks/:id/audio refuse un morceau privé d'un autre utilisateur, même en favori", async (t) => {
+  const viewerUserId = new mongoose.Types.ObjectId();
+  const trackId = new mongoose.Types.ObjectId();
+  const originalFindOne = Track.findOne;
+  const originalFindById = Track.findById;
+  const originalFavExists = Favorite.exists;
+  const originalRevokedExists = RevokedToken.exists;
+  const originalBlockExists = Block.exists;
+  const originalFriendshipExists = Friendship.exists;
+  const originalUserFindById = User.findById;
+  withFakeAudio(t, new mongoose.Types.ObjectId());
+  RevokedToken.exists = async () => null;
+  Block.exists = async () => false;
+  Friendship.exists = async () => false;
+  User.findById = () => ({ select: async () => ({ profileVisibility: "public" }) });
+  Favorite.exists = async () => true;
+  Track.findOne = () => ({ select: async () => null });
+  Track.findById = () => ({
+    select: async () => ({
+      _id: trackId,
+      ownerId: new mongoose.Types.ObjectId(),
+      visibility: "private",
+      audioFileId: new mongoose.Types.ObjectId(),
+    }),
+  });
 
   try {
     const res = await fetch(`${base}/api/tracks/${trackId}/audio`, {
@@ -505,11 +540,70 @@ test("GET /api/tracks/:id/audio refuse un favori privé qui n'est pas autrement 
     Track.findOne = originalFindOne;
     Track.findById = originalFindById;
     Favorite.exists = originalFavExists;
-    User.findById = originalUserFindById;
-    Friendship.exists = originalFriendshipExists;
-    Block.exists = originalBlockExists;
     RevokedToken.exists = originalRevokedExists;
-    mongoose.connection.db = originalDatabase;
-    Object.defineProperty(mongoose.mongo, "GridFSBucket", originalGridFSBucket);
+    Block.exists = originalBlockExists;
+    Friendship.exists = originalFriendshipExists;
+    User.findById = originalUserFindById;
+  }
+});
+
+test("POST /api/favorites refuse une piste privée d'un autre utilisateur", async () => {
+  const userId = new mongoose.Types.ObjectId();
+  const trackId = new mongoose.Types.ObjectId();
+  const originalFindById = Track.findById;
+  const originalExists = RevokedToken.exists;
+  const originalBlockExists = Block.exists;
+  const originalFriendshipExists = Friendship.exists;
+  const originalUserFindById = User.findById;
+  RevokedToken.exists = async () => null;
+  Block.exists = async () => false;
+  Friendship.exists = async () => false;
+  User.findById = () => ({ select: async () => ({ profileVisibility: "public" }) });
+  Track.findById = async () => ({ _id: trackId, ownerId: new mongoose.Types.ObjectId(), visibility: "private" });
+  try {
+    const res = await fetch(`${base}/api/favorites/${trackId}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${createToken(userId)}` },
+    });
+    assert.equal(res.status, 404);
+  } finally {
+    Track.findById = originalFindById;
+    RevokedToken.exists = originalExists;
+    Block.exists = originalBlockExists;
+    Friendship.exists = originalFriendshipExists;
+    User.findById = originalUserFindById;
+  }
+});
+
+test("GET /api/favorites masque une piste devenue privée", async () => {
+  const userId = new mongoose.Types.ObjectId();
+  const originalFind = Favorite.find;
+  const originalExists = RevokedToken.exists;
+  const originalBlockExists = Block.exists;
+  const originalFriendshipExists = Friendship.exists;
+  const originalUserFindById = User.findById;
+  RevokedToken.exists = async () => null;
+  Block.exists = async () => false;
+  Friendship.exists = async () => false;
+  User.findById = () => ({ select: async () => ({ profileVisibility: "public" }) });
+  const track = (title, visibility, ownerId = new mongoose.Types.ObjectId()) => ({
+    _id: new mongoose.Types.ObjectId(), ownerId, title, visibility, originalName: "a.mp3", mimeType: "audio/mpeg", size: 1,
+  });
+  const rows = [
+    { trackId: track("Publique", "public"), createdAt: new Date() },
+    { trackId: track("Privée d'un autre", "private"), createdAt: new Date() },
+    { trackId: track("Ma privée", "private", userId), createdAt: new Date() },
+  ];
+  Favorite.find = () => ({ sort: () => ({ populate: () => ({ lean: async () => rows }) }) });
+  try {
+    const res = await fetch(`${base}/api/favorites`, { headers: { Authorization: `Bearer ${createToken(userId)}` } });
+    const body = await res.json();
+    assert.deepEqual(body.map((item) => item.title), ["Publique", "Ma privée"]);
+  } finally {
+    Favorite.find = originalFind;
+    RevokedToken.exists = originalExists;
+    Block.exists = originalBlockExists;
+    Friendship.exists = originalFriendshipExists;
+    User.findById = originalUserFindById;
   }
 });

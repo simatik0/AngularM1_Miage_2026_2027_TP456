@@ -42,12 +42,20 @@ const schema = new mongoose.Schema(
       ref: "User",
       index: true,
     }],
+    // Date utilisée pour trier les pistes publiques dans Découvrir.
+    publishedAt: { type: Date, default: null },
+    // Pochette facultative : octets et type MIME ne sont jamais renvoyés dans les listes.
+    hasCover: { type: Boolean, default: false },
+    coverImage: { type: Buffer, select: false },
+    coverMimeType: { type: String, select: false },
   },
   { timestamps: true },
 );
 
 // Cet index accélère la liste des pistes d'un utilisateur triées par date.
 schema.index({ ownerId: 1, createdAt: -1 });
+// Cet index sert la page Découvrir (pistes publiques, les plus récentes d'abord).
+schema.index({ visibility: 1, publishedAt: -1 });
 
 /**
  * Convertit un document Mongoose en objet sûr pour le frontend.
@@ -70,6 +78,8 @@ schema.methods.toPublic = function () {
     waveform: this.waveform || [],
     visibility: this.visibility || "private",
     sharedWith: (this.sharedWith || []).map(String),
+    publishedAt: this.publishedAt ?? null,
+    hasCover: Boolean(this.hasCover),
     createdAt: this.createdAt,
   };
 };

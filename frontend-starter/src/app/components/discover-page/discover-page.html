@@ -1,0 +1,115 @@
+<section class="discover" aria-labelledby="discover-title">
+  <header class="hero discover-hero">
+    <p class="eyebrow">LA SCÈNE RETROSOUND</p>
+    <h1 id="discover-title">Découvrir<span class="heading-period">.</span></h1>
+    <p>Les morceaux et créations du studio que les membres ont choisi de rendre publics. Écoutez-les et ajoutez vos coups de cœur à vos favoris.</p>
+  </header>
+
+  <div class="discover-tools card" role="search">
+    <label class="search-field">
+      <span class="visually-hidden">Rechercher par titre ou artiste</span>
+      <span class="search-field__icon" aria-hidden="true">⌕</span>
+      <input type="search" placeholder="Rechercher un titre ou un artiste" maxlength="80"
+        [value]="query()" (input)="setQuery($any($event.target).value)" />
+    </label>
+    <div class="filter-chips" role="group" aria-label="Type de contenu">
+      @for (filter of filters; track filter.value) {
+        <button type="button" class="chip" [class.is-active]="type() === filter.value"
+          [attr.aria-pressed]="type() === filter.value" (click)="setType(filter.value)">{{ filter.label }}</button>
+      }
+    </div>
+  </div>
+
+  @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
+
+  @if (loading()) {
+    <div class="skeleton-grid" role="status" aria-label="Chargement des musiques publiques">
+      @for (i of [1, 2, 3, 4, 5, 6]; track i) {
+        <div class="skeleton-card" aria-hidden="true"><span></span><i></i><i></i></div>
+      }
+    </div>
+  } @else if (error()) {
+    <div class="card state-card">
+      <p class="error" role="alert">{{ error() }}</p>
+      <button type="button" class="button--primary" (click)="reload()">Réessayer</button>
+    </div>
+  } @else if (isEmpty()) {
+    <div class="card state-card">
+      <span class="state-card__icon" aria-hidden="true">{{ isFiltered() ? '⌕' : '◎' }}</span>
+      @if (isFiltered()) {
+        <h2>Aucun résultat</h2>
+        <p>
+          @if (query().trim()) { Aucune musique publique ne correspond à « {{ query().trim() }} »{{ type() !== 'all' ? ' avec ce filtre' : '' }}. }
+          @else { Aucun contenu public de ce type pour le moment. }
+          Essayez un autre titre, un autre artiste ou le filtre « Tout ».
+        </p>
+        <button type="button" class="button--ghost" (click)="clearSearch()">Effacer la recherche</button>
+      } @else {
+        <h2>Aucune musique publique pour le moment</h2>
+        <p>Quand des membres rendront publics leurs morceaux ou leurs créations du studio, ils apparaîtront ici. Vous pouvez publier les vôtres depuis la bibliothèque ou le studio.</p>
+      }
+    </div>
+  } @else {
+    <section class="discover-section" aria-labelledby="popular-title">
+      <header class="section-heading">
+        <h2 id="popular-title">Les plus populaires</h2>
+        <small>Classés selon le nombre de favoris</small>
+      </header>
+      <ol class="card-grid card-grid--ranked">
+        @for (item of popular(); track item.kind + item.id; let rank = $index) {
+          <li><ng-container *ngTemplateOutlet="card; context: { $implicit: item, rank: rank + 1 }" /></li>
+        }
+      </ol>
+    </section>
+
+    <section class="discover-section" aria-labelledby="recent-title">
+      <header class="section-heading">
+        <h2 id="recent-title">Les dernières publications</h2>
+        <small>{{ total() }} contenu{{ total() > 1 ? 's' : '' }} public{{ total() > 1 ? 's' : '' }}{{ isFiltered() ? ' correspondant' + (total() > 1 ? 's' : '') : '' }}</small>
+      </header>
+      <ul class="card-grid">
+        @for (item of recent(); track item.kind + item.id) {
+          <li><ng-container *ngTemplateOutlet="card; context: { $implicit: item, rank: null }" /></li>
+        }
+      </ul>
+    </section>
+  }
+</section>
+
+<ng-template #card let-item let-rank="rank">
+  <article class="music-card" [class.is-current]="isCurrent(item)" [attr.aria-labelledby]="'discover-' + item.kind + '-' + item.id">
+    <div class="cover" [class.cover--studio]="item.kind === 'studio'">
+      @if (item.kind === 'track' && item.hasCover) {
+        <app-track-cover class="cover__image" [trackId]="item.id" [hasCover]="true" [title]="item.title" />
+      } @else {
+        <span class="cover__disc" aria-hidden="true"></span>
+        <span class="cover__label" aria-hidden="true">{{ item.kind === 'studio' ? 'STUDIO' : 'RS' }}</span>
+      }
+      @if (rank) { <span class="cover__rank">#{{ rank }}</span> }
+    </div>
+    <div class="music-card__body">
+      <div class="music-card__meta">
+        <span class="type-badge" [class.type-badge--studio]="item.kind === 'studio'">{{ item.format }}</span>
+        @if (item.kind === 'studio' && item.trackCount) { <small>{{ item.trackCount }} piste{{ item.trackCount > 1 ? 's' : '' }}</small> }
+      </div>
+      <h3 [id]="'discover-' + item.kind + '-' + item.id">{{ item.title }}</h3>
+      <p class="creator">par <b>{{ creatorLabel(item) }}</b></p>
+      <small class="published">Publié le <time [attr.datetime]="item.publishedAt">{{ item.publishedAt | date:'dd MMM yyyy' }}</time></small>
+    </div>
+    <div class="music-card__actions">
+      <button type="button" class="favorite-toggle" [class.is-favorite]="item.isFavorite"
+        [attr.aria-pressed]="item.isFavorite"
+        [attr.aria-label]="(item.isFavorite ? 'Retirer ' : 'Ajouter ') + item.title + (item.isFavorite ? ' des favoris' : ' aux favoris') + ' (' + favoriteLabel(item.favoriteCount) + ')'"
+        (click)="toggleFavorite(item)">
+        <span aria-hidden="true">{{ item.isFavorite ? '♥' : '♡' }}</span> {{ item.favoriteCount }}
+      </button>
+      <button type="button" class="play-button" (click)="play(item)" [disabled]="isLoadingAudio(item)"
+        [attr.aria-label]="isPlaying(item) ? 'Mettre en pause ' + item.title : 'Écouter ' + item.title">
+        {{ isLoadingAudio(item) ? '…' : isPlaying(item) ? 'II' : '▶' }}
+      </button>
+    </div>
+    @if (isLoadingAudio(item) && item.kind === 'studio') {
+      <small class="rendering" role="status">Préparation du mix…</small>
+    }
+  </article>
+</ng-template>

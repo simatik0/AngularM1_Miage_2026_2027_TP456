@@ -22,9 +22,11 @@
   <div class="header-actions">
     <nav class="main-nav" aria-label="Navigation principale">
       @if (auth.isAuthenticated()) {
+        <a routerLink="/discover" routerLinkActive="is-active">Découvrir</a>
         <a routerLink="/tracks" routerLinkActive="is-active">Bibliothèque</a>
         <a routerLink="/playlists" routerLinkActive="is-active">Playlists</a>
         <a routerLink="/favorites" routerLinkActive="is-active">Mes favoris</a>
+        <a routerLink="/studio" routerLinkActive="is-active">Studio</a>
         <a routerLink="/social" routerLinkActive="is-active">Communauté</a>
         <div class="notification-menu"
           (mouseenter)="openNotifications()" (mouseleave)="closeNotifications()">

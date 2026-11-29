@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { TrackCoverComponent } from '../track-cover/track-cover';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -6,9 +7,12 @@ import { Track } from '../../shared/models/track.model';
 import { AudioPlaybackService } from '../../shared/services/audio-playback.service';
 import { FavoriteService } from '../../shared/services/favorite.service';
 import { SocialService } from '../../shared/services/social.service';
+import { DiscoverService } from '../../shared/services/discover.service';
+import { CreationRendererService } from '../../shared/studio/creation-renderer.service';
+import { DiscoverItem, toPlayerTrack } from '../../shared/models/discover.model';
 
 @Component({
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, RouterLink, TrackCoverComponent],
   templateUrl: './favorites-page.html',
   styleUrl: './favorites-page.css',
 })
@@ -17,6 +21,11 @@ export class FavoritesPageComponent {
   private readonly social = inject(SocialService);
   private readonly playback = inject(AudioPlaybackService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly discover = inject(DiscoverService);
+  private readonly renderer = inject(CreationRendererService);
+
+  /** Créations du studio mises en favori depuis Découvrir. */
+  readonly creations = signal<DiscoverItem[]>([]);
 
   readonly tracks = signal<Track[]>([]);
   readonly loading = signal(true);
@@ -35,6 +44,10 @@ export class FavoritesPageComponent {
   load(): void {
     this.loading.set(true);
     this.error.set('');
+    this.discover.favoriteCreations().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (items) => this.creations.set(items),
+      error: (err: unknown) => console.error('[FavoritesPage] Erreur de chargement des créations favorites', err),
+    });
     this.favoriteService.list().pipe(
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
@@ -90,6 +103,29 @@ export class FavoritesPageComponent {
       error: (error: unknown) => {
         console.error('[FavoritesPage] Erreur de visibilité de favori', error);
         this.actionError.set('Impossible de modifier la visibilité de ce favori.');
+      },
+    });
+  }
+
+  isCreationPlaying(item: DiscoverItem): boolean {
+    return this.currentTrack()?.id === toPlayerTrack(item).id && this.isPlaying();
+  }
+
+  playCreation(item: DiscoverItem): void {
+    this.playback.playOrToggle(toPlayerTrack(item), this.renderer.render(item.id));
+  }
+
+  removeCreation(item: DiscoverItem): void {
+    this.actionError.set('');
+    this.success.set('');
+    this.discover.removeCreationFavorite(item.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.creations.update((items) => items.filter((creation) => creation.id !== item.id));
+        this.success.set(`« ${item.title} » a été retirée de vos favoris.`);
+      },
+      error: (err: unknown) => {
+        console.error('[FavoritesPage] Erreur de retrait d’une création', err);
+        this.actionError.set('Impossible de retirer cette création des favoris.');
       },
     });
   }

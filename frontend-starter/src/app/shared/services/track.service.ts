@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Page } from '../models/page.model';
-import { Track, TrackAnalysis, TrackMetadata } from '../models/track.model';
+import { Track, TrackAnalysis, TrackMetadata, Visibility } from '../models/track.model';
 
 export interface Playlist {
   id: string;
@@ -21,9 +21,17 @@ export class TrackService {
     });
   }
 
-  upload(file: File, title: string, analysis: TrackAnalysis, visibility: 'public' | 'friends' | 'private' = 'private') {
+  /** Importe un morceau, avec une pochette facultative (JPEG, PNG ou WebP, 2 Mo max). */
+  upload(
+    file: File,
+    title: string,
+    analysis: TrackAnalysis,
+    cover: File | null = null,
+    visibility: Visibility = 'private',
+  ) {
     const body = new FormData();
     body.append('audio', file);
+    if (cover) body.append('cover', cover);
     body.append('title', title);
     body.append('bpm', analysis.bpm === null ? '' : String(analysis.bpm));
     body.append('key', analysis.key);
@@ -44,6 +52,20 @@ export class TrackService {
     });
   }
 
+  cover(id: string) {
+    return this.http.get(`/api/tracks/${id}/cover`, { responseType: 'blob' });
+  }
+
+  updateCover(id: string, cover: File) {
+    const body = new FormData();
+    body.append('cover', cover);
+    return this.http.put<Track>(`/api/tracks/${id}/cover`, body);
+  }
+
+  deleteCover(id: string) {
+    return this.http.delete<Track>(`/api/tracks/${id}/cover`);
+  }
+
   delete(id: string) {
     return this.http.delete<void>(`/api/tracks/${id}`);
   }
@@ -61,6 +83,11 @@ export class TrackService {
 
   updateMetadata(id: string, metadata: TrackMetadata) {
     return this.http.put<Track>(`/api/tracks/${id}`, metadata);
+  }
+
+  /** Rend une piste privée ou publique (visible dans Découvrir). */
+  updateVisibility(id: string, visibility: Visibility) {
+    return this.http.put<Track>(`/api/tracks/${id}`, { visibility });
   }
 
   playlists() {

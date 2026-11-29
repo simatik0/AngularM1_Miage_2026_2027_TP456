@@ -1,0 +1,74 @@
+<dialog #dialog class="add-dialog" aria-labelledby="add-track-title" (cancel)="close()">
+  <header class="add-dialog__header">
+    <div>
+      <p class="eyebrow">STUDIO</p>
+      <h2 id="add-track-title">Ajouter une piste</h2>
+    </div>
+    <button type="button" class="close-button" (click)="close()" aria-label="Fermer">✕</button>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Origine du son">
+    <button type="button" role="tab" id="tab-library" aria-controls="panel-library"
+      [attr.aria-selected]="tab() === 'library'" [class.is-active]="tab() === 'library'"
+      (click)="selectTab('library')">♫ Bibliothèque du site</button>
+    <button type="button" role="tab" id="tab-computer" aria-controls="panel-computer"
+      [attr.aria-selected]="tab() === 'computer'" [class.is-active]="tab() === 'computer'"
+      (click)="selectTab('computer')">⇪ Depuis mon ordinateur</button>
+  </div>
+
+  @if (tab() === 'library') {
+    <section id="panel-library" role="tabpanel" aria-labelledby="tab-library" class="panel">
+      <label>
+        Rechercher
+        <input type="search" placeholder="Titre, fichier ou genre"
+          [value]="search()" (input)="search.set($any($event.target).value)" />
+      </label>
+
+      @if (loading()) {
+        <p role="status">Chargement de la bibliothèque…</p>
+      } @else if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      } @else if (filteredTracks().length) {
+        <ul class="library-list">
+          @for (track of filteredTracks(); track track.id) {
+            <li>
+              <span class="album-dot" aria-hidden="true"></span>
+              <span class="library-list__title">
+                <b>{{ track.title }}</b>
+                <small>{{ track.originalName }}</small>
+              </span>
+              <span class="badge">{{ formatLabel(track.mimeType) }}</span>
+              @if (track.favoritedAt) { <span class="badge badge--soft">♥ Favori</span> }
+              <button type="button" class="button--primary" (click)="pickTrack(track)"
+                [attr.aria-label]="'Ajouter ' + track.title + ' au projet'">Ajouter</button>
+            </li>
+          }
+        </ul>
+        @if (pages() > 1) {
+          <nav class="pager" aria-label="Pages de la bibliothèque">
+            <button type="button" class="button--ghost" (click)="loadLibrary(page() - 1)" [disabled]="page() <= 1">Précédente</button>
+            <small>Page {{ page() }} / {{ pages() }}</small>
+            <button type="button" class="button--ghost" (click)="loadLibrary(page() + 1)" [disabled]="page() >= pages()">Suivante</button>
+          </nav>
+        }
+      } @else {
+        <p class="empty">Aucun morceau trouvé dans votre bibliothèque. Importez un MP3 depuis votre ordinateur.</p>
+      }
+    </section>
+  } @else {
+    <section id="panel-computer" role="tabpanel" aria-labelledby="tab-computer" class="panel">
+      <p class="hint">Le fichier reste privé : il est utilisé uniquement dans vos projets du studio et n’apparaît pas dans la bibliothèque. MP3, 25 Mo maximum.</p>
+      <label>
+        Fichier MP3
+        <input type="file" accept=".mp3,audio/mpeg" (change)="onFileSelected($event)" [disabled]="uploading()" />
+      </label>
+      @if (uploadError()) {
+        <p class="error" role="alert">{{ uploadError() }}</p>
+      }
+      <button type="button" class="button--primary import-button" (click)="importFile()"
+        [disabled]="!selectedFile() || uploading()">
+        {{ uploading() ? 'Import en cours…' : 'Importer et ajouter' }}
+      </button>
+    </section>
+  }
+</dialog>

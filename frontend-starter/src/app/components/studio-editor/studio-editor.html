@@ -1,0 +1,235 @@
+@if (loading()) {
+  <p role="status">Ouverture du projet…</p>
+} @else if (error()) {
+  <div class="card studio-missing">
+    <p class="error" role="alert">{{ error() }}</p>
+    <a class="button button--primary" routerLink="/studio">Retour à mes projets</a>
+  </div>
+} @else {
+  <section class="studio" aria-label="Studio multipiste">
+    <header class="studio-header">
+      <div class="studio-header__title">
+        <a class="back-link" routerLink="/studio">← Mes projets</a>
+        <p class="eyebrow">STUDIO MULTIPISTE</p>
+        <label class="visually-hidden" for="project-name">Nom du projet</label>
+        <input id="project-name" class="project-name" type="text" maxlength="80"
+          [value]="name()" (input)="rename(text($event))" />
+        <div class="header-status">
+          <app-visibility-toggle [visibility]="visibility()" [itemName]="name()" [busy]="visibilityBusy()"
+            (changed)="changeVisibility($event)" />
+          <p class="save-state" [class.is-dirty]="dirty()" aria-live="polite">
+            {{ dirty() ? '● Modifications non enregistrées' : '✓ À jour' }}
+          </p>
+        </div>
+      </div>
+      <div class="studio-header__actions">
+        <button type="button" class="button--ghost" (click)="openAddDialog()" [disabled]="!canAddTrack()"
+          [title]="canAddTrack() ? 'Ajouter une piste' : 'Quatre pistes maximum'">
+          + Ajouter une piste
+        </button>
+        <button type="button" class="button--primary" (click)="save()" [disabled]="saving()">
+          {{ saving() ? 'Enregistrement…' : 'Enregistrer le projet' }}
+        </button>
+        <button type="button" class="button--ghost" (click)="exportMix()" [disabled]="exporting() || !clips().length">
+          {{ exporting() ? 'Export en cours…' : '⤓ Exporter' }}
+        </button>
+      </div>
+    </header>
+
+    @if (status()) { <p class="success" role="status">{{ status() }}</p> }
+    @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
+
+    <div class="transport" role="group" aria-label="Lecture">
+      <div class="transport__buttons">
+        <button type="button" class="transport-button" (click)="goTo(0)" aria-label="Revenir au début">⏮</button>
+        <button type="button" class="transport-button" (click)="skip(-5)" aria-label="Reculer de 5 secondes">−5 s</button>
+        <button type="button" class="transport-button transport-button--play" (click)="togglePlay()"
+          [disabled]="!duration()" [attr.aria-label]="player.isPlaying() ? 'Pause' : 'Lecture'">
+          {{ player.isPlaying() ? 'II' : '▶' }}
+        </button>
+        <button type="button" class="transport-button" (click)="skip(5)" aria-label="Avancer de 5 secondes">+5 s</button>
+        <button type="button" class="transport-button" (click)="goTo(duration())" aria-label="Aller à la fin">⏭</button>
+      </div>
+      <p class="transport__time" aria-live="off">
+        <b>{{ formatTime(player.position()) }}</b> / {{ formatTime(duration()) }}
+      </p>
+      <label class="transport__zoom">
+        Zoom
+        <input type="range" min="10" max="160" step="5" [value]="pxPerSecond()" (input)="setZoom(value($event))" />
+      </label>
+    </div>
+
+    <div class="timeline" [class.is-empty]="!clips().length">
+      <div class="timeline__scroll">
+        <div class="timeline__grid" [style.--timeline-width.px]="timelineWidth()" [style.--grid-step.px]="pxPerSecond()">
+          <div class="lane-head lane-head--ruler"><small>{{ clips().length }} / {{ maxTracks }} pistes</small></div>
+          <div class="ruler" (pointerdown)="seekFromRuler($event)" title="Cliquer pour déplacer la tête de lecture">
+            @for (tick of ticks(); track tick.seconds) {
+              <span class="ruler__tick" [style.left.px]="tick.left">{{ formatTime(tick.seconds).replace('.0', '') }}</span>
+            }
+            <span class="playhead playhead--ruler" [style.left.px]="playheadLeft()" aria-hidden="true"></span>
+          </div>
+
+          @for (view of views(); track view.clip.clipId) {
+            <div class="lane-head" [class.is-selected]="view.clip.clipId === selectedId()" [style.--lane-color]="view.color">
+              <button type="button" class="lane-head__name" (click)="select(view.clip)"
+                [attr.aria-pressed]="view.clip.clipId === selectedId()">
+                <span class="lane-dot" aria-hidden="true"></span>
+                <span>{{ view.clip.name }}</span>
+              </button>
+              <button type="button" class="mute-button" [class.is-muted]="view.clip.muted" (click)="toggleMute(view.clip)"
+                [attr.aria-pressed]="view.clip.muted" [attr.aria-label]="(view.clip.muted ? 'Réactiver ' : 'Couper le son de ') + view.clip.name">M</button>
+            </div>
+            <div class="lane" [class.is-selected]="view.clip.clipId === selectedId()" [style.--lane-color]="view.color">
+              <div class="clip" tabindex="0" role="button"
+                [class.is-muted]="view.clip.muted" [class.is-loading]="!view.loaded"
+                [style.left.px]="view.left" [style.width.px]="view.width"
+                [attr.aria-label]="view.clip.name + ', position ' + formatTime(view.clip.offsetMs / 1000) + '. Flèches pour déplacer.'"
+                (pointerdown)="startDrag($event, view, 'move')" (pointermove)="onDrag($event)"
+                (pointerup)="endDrag()" (pointercancel)="endDrag()"
+                (keydown)="onClipKeydown($event, view.clip)" (focus)="select(view.clip)">
+                <span class="clip__label">{{ view.clip.name }}</span>
+                @if (view.loaded) {
+                  <app-studio-waveform class="clip__wave" [peaks]="view.peaks" [color]="'rgb(255 249 239 / 88%)'" />
+                  @if (view.fadeInPx) { <span class="clip__fade clip__fade--in" [style.width.px]="view.fadeInPx"></span> }
+                  @if (view.fadeOutPx) { <span class="clip__fade clip__fade--out" [style.width.px]="view.fadeOutPx"></span> }
+                  <span class="clip__handle clip__handle--start" title="Couper le début"
+                    (pointerdown)="startDrag($event, view, 'trim-start')"></span>
+                  <span class="clip__handle clip__handle--end" title="Couper la fin"
+                    (pointerdown)="startDrag($event, view, 'trim-end')"></span>
+                } @else if (view.error) {
+                  <span class="clip__message">{{ view.error }}
+                    <button type="button" (pointerdown)="$event.stopPropagation()" (click)="retryLoad(view.clip)">Réessayer</button>
+                  </span>
+                } @else {
+                  <span class="clip__message" role="status">Chargement du son…</span>
+                }
+              </div>
+              <span class="playhead" [style.left.px]="playheadLeft()" aria-hidden="true"></span>
+            </div>
+          }
+        </div>
+      </div>
+
+      @if (!clips().length) {
+        <div class="timeline__empty">
+          <p>Le projet est vide. Ajoutez jusqu’à quatre pistes depuis la bibliothèque ou votre ordinateur.</p>
+          <button type="button" class="button--primary" (click)="openAddDialog()">+ Ajouter une piste</button>
+        </div>
+      }
+    </div>
+
+    @if (selectedView(); as view) {
+      <section class="track-settings" [style.--lane-color]="view.color" aria-labelledby="settings-title">
+        <header class="track-settings__header">
+          <h2 id="settings-title"><span class="lane-dot" aria-hidden="true"></span> Réglages de la piste {{ view.index + 1 }}</h2>
+          <button type="button" class="button--logout" (click)="removeTrack(view.clip)">Retirer la piste</button>
+        </header>
+
+        <div class="settings-grid">
+          <fieldset>
+            <legend>Piste</legend>
+            <label>Nom
+              <input type="text" maxlength="80" [value]="view.clip.name" (input)="setName(view.clip, text($event))" />
+            </label>
+            <label class="slider">
+              <span>Volume <output>{{ (view.clip.volume * 100).toFixed(0) }} %</output></span>
+              <input type="range" min="0" max="2" step="0.01" [value]="view.clip.volume"
+                (input)="update(view.clip.clipId, setVolume(value($event)))" />
+            </label>
+            <label class="check">
+              <input type="checkbox" [checked]="view.clip.muted" (change)="toggleMute(view.clip)" /> Sourdine
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Position et découpe</legend>
+            <label>Début sur la timeline (s)
+              <input type="number" min="0" step="0.1" [value]="(view.clip.offsetMs / 1000).toFixed(1)"
+                (change)="setOffsetSeconds(view.clip, value($event))" />
+            </label>
+            <div class="two-columns">
+              <label>Couper avant (s)
+                <input type="number" min="0" step="0.1" [disabled]="!view.loaded"
+                  [value]="(view.clip.startTrimMs / 1000).toFixed(1)" (change)="setTrimStartSeconds(view, value($event))" />
+              </label>
+              <label>Couper après (s)
+                <input type="number" min="0" step="0.1" [disabled]="!view.loaded"
+                  [value]="((view.clip.endTrimMs ?? view.sourceDurationMs) / 1000).toFixed(1)"
+                  (change)="setTrimEndSeconds(view, value($event))" />
+              </label>
+            </div>
+            <small>Durée du son d’origine : {{ formatTime(view.sourceDurationMs / 1000) }}.
+              <button type="button" class="link-button" (click)="resetTrim(view.clip)">Annuler la découpe</button></small>
+          </fieldset>
+
+          <fieldset>
+            <legend>Égaliseur</legend>
+            <label class="slider">
+              <span>Basses <output>{{ signed(view.clip.effects.bass) }} dB</output></span>
+              <input type="range" min="-12" max="12" step="0.5" [value]="view.clip.effects.bass"
+                (input)="updateEffects(view.clip.clipId, setEffect('bass', value($event)))" />
+            </label>
+            <label class="slider">
+              <span>Aigus <output>{{ signed(view.clip.effects.treble) }} dB</output></span>
+              <input type="range" min="-12" max="12" step="0.5" [value]="view.clip.effects.treble"
+                (input)="updateEffects(view.clip.clipId, setEffect('treble', value($event)))" />
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Fondus</legend>
+            <label class="slider">
+              <span>Fondu entrant <output>{{ (view.clip.effects.fadeIn / 1000).toFixed(1) }} s</output></span>
+              <input type="range" min="0" max="10000" step="100" [value]="view.clip.effects.fadeIn"
+                (input)="updateEffects(view.clip.clipId, setEffect('fadeIn', value($event)))" />
+            </label>
+            <label class="slider">
+              <span>Fondu sortant <output>{{ (view.clip.effects.fadeOut / 1000).toFixed(1) }} s</output></span>
+              <input type="range" min="0" max="10000" step="100" [value]="view.clip.effects.fadeOut"
+                (input)="updateEffects(view.clip.clipId, setEffect('fadeOut', value($event)))" />
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Écho</legend>
+            <label class="check">
+              <input type="checkbox" [checked]="view.clip.effects.echo.enabled"
+                (change)="updateEffects(view.clip.clipId, setEcho({ enabled: checked($event) }))" /> Activer l’écho
+            </label>
+            <label class="slider">
+              <span>Délai <output>{{ view.clip.effects.echo.delay.toFixed(2) }} s</output></span>
+              <input type="range" min="0.05" max="1.5" step="0.05" [value]="view.clip.effects.echo.delay"
+                [disabled]="!view.clip.effects.echo.enabled"
+                (input)="updateEffects(view.clip.clipId, setEcho({ delay: value($event) }))" />
+            </label>
+            <label class="slider">
+              <span>Répétitions <output>{{ (view.clip.effects.echo.feedback * 100).toFixed(0) }} %</output></span>
+              <input type="range" min="0" max="0.9" step="0.05" [value]="view.clip.effects.echo.feedback"
+                [disabled]="!view.clip.effects.echo.enabled"
+                (input)="updateEffects(view.clip.clipId, setEcho({ feedback: value($event) }))" />
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Réverbération</legend>
+            <label class="check">
+              <input type="checkbox" [checked]="view.clip.effects.reverb.enabled"
+                (change)="updateEffects(view.clip.clipId, setReverb({ enabled: checked($event) }))" /> Activer la réverbération
+            </label>
+            <label class="slider">
+              <span>Dosage <output>{{ (view.clip.effects.reverb.mix * 100).toFixed(0) }} %</output></span>
+              <input type="range" min="0" max="1" step="0.05" [value]="view.clip.effects.reverb.mix"
+                [disabled]="!view.clip.effects.reverb.enabled"
+                (input)="updateEffects(view.clip.clipId, setReverb({ mix: value($event) }))" />
+            </label>
+          </fieldset>
+        </div>
+      </section>
+    } @else if (clips().length) {
+      <p class="settings-hint">Sélectionnez une piste pour afficher ses réglages.</p>
+    }
+  </section>
+}
+
+<app-add-track-dialog (picked)="addTrack($event)" />

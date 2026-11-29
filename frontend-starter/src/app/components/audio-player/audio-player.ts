@@ -1,8 +1,10 @@
-import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { AudioPlaybackService } from '../../shared/services/audio-playback.service';
+import { TrackCoverComponent } from '../track-cover/track-cover';
 
 @Component({
   selector: 'app-audio-player',
+  imports: [TrackCoverComponent],
   templateUrl: './audio-player.html',
   styleUrl: './audio-player.css',
 })
@@ -20,6 +22,25 @@ export class AudioPlayerComponent {
     return Math.min(100, Math.max(0, (this.playback.currentTime() / duration) * 100));
   });
   private readonly audioPlayer = viewChild<ElementRef<HTMLAudioElement>>('audioPlayer');
+  private frame = 0;
+
+  constructor() {
+    // Pendant la lecture, la position est relue à chaque image : le curseur avance
+    // même si le navigateur espace ou ne transmet pas les événements « timeupdate ».
+    effect((onCleanup) => {
+      if (!this.playback.isPlaying()) return;
+      const tick = () => {
+        this.onTimeUpdate();
+        if (this.audioPlayer()?.nativeElement.paused) {
+          this.playback.onPlaybackChange(false);
+          return;
+        }
+        this.frame = requestAnimationFrame(tick);
+      };
+      this.frame = requestAnimationFrame(tick);
+      onCleanup(() => cancelAnimationFrame(this.frame));
+    });
+  }
 
   onCanPlay(): void {
     // Enregistre l'élément audio dans le service dès qu'il est prêt
