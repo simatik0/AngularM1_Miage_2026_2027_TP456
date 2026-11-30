@@ -48,16 +48,50 @@ main { display: block; max-width: 1320px; min-height: calc(100vh - 142px); margi
 .site-footer span:first-child { color: #F5EBD9; font-weight: 800; letter-spacing: 0.12em; }
 [data-theme='dark'] .site-header { background: #572811; }
 
-@media (max-width: 720px) {
-  .site-header { grid-template-columns: 2.55rem auto; align-items: flex-start; row-gap: 0.5rem; padding: 0.8rem 1rem; }
-  .header-actions { grid-column: 1 / -1; justify-content: flex-end; width: 100%; gap: 0.5rem; }
-  .main-nav { justify-content: flex-start; }
-  main { min-height: calc(100vh - 175px); padding-bottom: 9rem; }
+.menu-toggle { display: none; width: 2.55rem; height: 2.55rem; min-height: 2.55rem; padding: 0; place-content: center; justify-items: center; gap: 0.3rem; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 50%; box-shadow: none; }
+.menu-toggle span { display: block; width: 1.05rem; height: 2px; background: currentColor; border-radius: 2px; transition: transform 160ms ease, opacity 160ms ease; }
+.menu-toggle[aria-expanded='true'] span:nth-child(1) { transform: translateY(0.42rem) rotate(45deg); }
+.menu-toggle[aria-expanded='true'] span:nth-child(2) { opacity: 0; }
+.menu-toggle[aria-expanded='true'] span:nth-child(3) { transform: translateY(-0.42rem) rotate(-45deg); }
+
+/*
+ * En-tête compact : une seule ligne (logo, thème, notifications, profil, menu).
+ * `display: contents` fait de chaque bouton un enfant direct de l'en-tête, ce qui
+ * permet de les réordonner et de déplier les liens sur une ligne dédiée.
+ */
+@media (max-width: 1180px) {
+  .site-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-height: 0; padding: 0.6rem clamp(0.75rem, 4vw, 2rem); }
+  .header-actions, .main-nav { display: contents; }
+  .brand { order: 1; flex: 1 1 0; min-width: 0; }
+  .site-header--guest .brand { min-width: 9.5rem; }
+  .header-theme-toggle { order: 2; flex: 0 0 auto; }
+  .notification-menu { order: 3; position: static; }
+  .profile-menu { order: 4; }
+  .menu-toggle { display: grid; order: 5; flex: 0 0 auto; }
+  .main-nav > .button { order: 3; flex: 0 0 auto; }
+  .main-nav > a:not(.button) { display: none; order: 6; flex: 1 1 100%; padding: 0.8rem 0.9rem; font-size: 0.95rem; border-top: 1px solid var(--line); border-radius: 0; }
+  .main-nav.is-menu-open > a:not(.button) { display: block; }
+  .main-nav > a:not(.button):hover, .main-nav > a.is-active { background: var(--surface-soft); }
+  .notification-dropdown { top: 100%; right: 0.75rem; left: 0.75rem; width: auto; margin-top: 0.4rem; }
+  main { min-height: calc(100vh - 120px); }
 }
-@media (max-width: 450px) {
-  .header-actions { align-items: flex-start; }
-  .main-nav { gap: 0.2rem; }
-  .main-nav > a:not(.button) { padding: 0.55rem; }
-  .main-nav .button { min-height: 2.45rem; padding: 0.5rem 0.65rem; font-size: 0.75rem; }
+@media (max-width: 720px) {
+  main { padding-bottom: 12rem; }
+  .site-header--guest .brand small { display: none; }
+}
+@media (max-width: 560px) {
+  .site-header--guest .brand { flex-basis: calc(100% - 3rem); }
+  .site-header--guest .main-nav > .button { order: 6; flex: 1 1 40%; }
+  .brand { gap: 0.55rem; }
+  .brand-mark { width: 2.4rem; height: 2.4rem; }
+  .brand-mark::before { width: 1.5rem; height: 1.5rem; }
+  .brand b { font-size: 1.2rem; }
+  .brand small { display: none; }
+  .header-theme-toggle, .notification-trigger, .menu-toggle { width: 2.4rem; height: 2.4rem; min-height: 2.4rem; }
+  .avatar-trigger { width: 2.4rem; height: 2.4rem; min-height: 2.4rem; }
+  .main-nav > .button { min-height: 2.5rem; padding: 0.5rem 0.75rem; font-size: 0.8rem; }
   .site-footer { flex-direction: column; gap: 0.35rem; }
+}
+@media (max-width: 340px) {
+  .brand-copy { display: none; }
 }

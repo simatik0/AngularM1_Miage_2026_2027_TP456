@@ -1,6 +1,6 @@
 :host { display: block; width: min(980px, 100%); margin: 0 auto; }
 .instagram-profile { position: relative; min-height: 30rem; }
-.profile-navigation { position: fixed; z-index: 9; top: 98px; left: max(1rem, calc((100vw - 980px) / 2 - 3.75rem)); display: grid; width: 2.45rem; height: 2.45rem; place-items: center; }
+.profile-name-actions { display: flex; align-items: center; gap: 0.5rem; }
 .profile-back-button { display: grid; width: 2.45rem; height: 2.45rem; min-height: 2.45rem; margin: 0; padding: 0.35rem; place-items: center; color: var(--text); text-decoration: none; background: var(--surface); border: 1px solid var(--camel); border-radius: 50%; box-shadow: 0 6px 16px var(--shadow); }
 .profile-back-button svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .profile-back-button svg circle { stroke: var(--camel); }
@@ -85,12 +85,24 @@
 .unfollow-confirmation p { color: var(--muted); }
 .unfollow-confirmation__actions { display: flex; justify-content: center; gap: 0.5rem; }
 
+@media (min-width: 681px) {
+  .profile-name-actions .profile-back-button { position: fixed; z-index: 9; top: 80px; left: max(1rem, calc((100vw - 980px) / 2 - 3.75rem)); }
+}
+@media (min-width: 1181px) {
+  .profile-name-actions .profile-back-button { top: 98px; }
+}
+@supports (height: 100dvh) {
+  .settings-modal { max-height: calc(100dvh - 2rem); }
+  .social-list-modal { max-height: min(42rem, calc(100dvh - 2rem)); }
+  .social-list-scroll { max-height: min(34rem, calc(100dvh - 9rem)); }
+}
+
 @media (max-width: 680px) {
   .profile-header { grid-template-columns: 105px minmax(0, 1fr); gap: 1.25rem; padding: 1rem 0.5rem 2rem; }
-  .profile-navigation { top: 126px; left: 0.75rem; }
   .profile-avatar-button { width: 6.5rem; height: 6.5rem; min-height: 6.5rem; }
   .profile-stats { flex-wrap: wrap; gap: 0.7rem 1.2rem; }
-  .profile-stats div { grid-template-columns: 1fr; gap: 0; }
   .track-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }
   .avatar-menu { left: -1rem; width: min(16rem, calc(100vw - 2rem)); }
+  .avatar-preview-placeholder { font-size: 5rem; }
+  .blocked-row { flex-wrap: wrap; }
 }

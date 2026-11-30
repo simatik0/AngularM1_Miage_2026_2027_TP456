@@ -96,6 +96,12 @@
 .import-button { justify-self: start; }
 
 @media (max-width: 540px) {
-  .tabs { flex-direction: column; }
+  .add-dialog__header { padding: 1rem 1rem 0.5rem; }
+  .add-dialog__header h2 { font-size: 1.3rem; }
+  .tabs { flex-direction: column; margin: 0 1rem; }
+  .panel { padding: 0.75rem 1rem 1rem; }
   .library-list li { flex-wrap: wrap; }
+}
+@supports (height: 100dvh) {
+  .add-dialog { max-height: min(42rem, calc(100dvh - 2rem)); }
 }
