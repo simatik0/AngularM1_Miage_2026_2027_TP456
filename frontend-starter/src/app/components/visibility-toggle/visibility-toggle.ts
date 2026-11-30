@@ -58,6 +58,10 @@ import { Visibility } from '../../shared/models/track.model';
     }
     .is-public .visibility__track { background: var(--success); }
     .is-public .visibility__track span { transform: translateX(0.7rem); }
+    @media (max-width: 480px) {
+      .visibility__label { display: none; }
+      .visibility { padding-left: 0.5rem; }
+    }
   `,
 })
 export class VisibilityToggleComponent {

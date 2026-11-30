@@ -357,3 +357,7 @@ fieldset small { font-size: 0.74rem; line-height: 1.5; }
   .transport__zoom { margin-left: 0; }
   .studio-header__actions { width: 100%; }
 }
+
+@media (max-width: 480px) {
+  .two-columns { grid-template-columns: 1fr; }
+}

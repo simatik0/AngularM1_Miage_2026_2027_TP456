@@ -1,4 +1,4 @@
-<header class="site-header">
+<header class="site-header" [class.site-header--guest]="!auth.isAuthenticated()">
   <button class="header-theme-toggle" type="button" (click)="toggleTheme()"
     [attr.aria-label]="theme() === 'dark' ? 'Activer le thème clair' : 'Activer le thème sombre'"
     [attr.aria-pressed]="theme() === 'light'"
@@ -20,8 +20,14 @@
     </span>
   </a>
   <div class="header-actions">
-    <nav class="main-nav" aria-label="Navigation principale">
+    <nav class="main-nav" id="main-menu" aria-label="Navigation principale" [class.is-menu-open]="menuOpen()">
       @if (auth.isAuthenticated()) {
+        <button class="menu-toggle" type="button" (click)="toggleMenu()"
+          [attr.aria-expanded]="menuOpen()" aria-controls="main-menu" aria-label="Menu de navigation">
+          <span aria-hidden="true"></span>
+          <span aria-hidden="true"></span>
+          <span aria-hidden="true"></span>
+        </button>
         <a routerLink="/discover" routerLinkActive="is-active">Découvrir</a>
         <a routerLink="/tracks" routerLinkActive="is-active">Bibliothèque</a>
         <a routerLink="/playlists" routerLinkActive="is-active">Playlists</a>
@@ -29,7 +35,7 @@
         <a routerLink="/studio" routerLinkActive="is-active">Studio</a>
         <a routerLink="/social" routerLinkActive="is-active">Communauté</a>
         <div class="notification-menu"
-          (mouseenter)="openNotifications()" (mouseleave)="closeNotifications()">
+          (pointerenter)="hoverNotifications($event, true)" (pointerleave)="hoverNotifications($event, false)">
           <button class="notification-trigger" type="button" (click)="toggleNotifications()"
             [attr.aria-expanded]="notificationMenuOpen()" aria-haspopup="menu"
             aria-label="Notifications">
@@ -43,7 +49,7 @@
           </button>
           @if (notificationMenuOpen()) {
             <div class="notification-dropdown" role="menu" aria-label="Notifications"
-              (mouseenter)="keepNotificationsOpen()" (mouseleave)="closeNotifications()">
+              (pointerenter)="hoverNotifications($event, true)" (pointerleave)="hoverNotifications($event, false)">
               <div class="notification-heading">
                 <strong>Notifications</strong>
                 <button type="button" (click)="loadNotifications()">Actualiser</button>
