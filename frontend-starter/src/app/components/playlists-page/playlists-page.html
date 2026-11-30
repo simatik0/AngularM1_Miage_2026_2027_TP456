@@ -5,7 +5,9 @@
       <h1 id="playlists-title">Les playlists<span>.</span></h1>
       <p>Des morceaux réunis pour chaque humeur et chaque moment.</p>
     </div>
-    <button type="button" class="refresh-button" (click)="load()" [disabled]="loading()">Actualiser</button>
+    <button type="button" class="button--refresh" (click)="load()" [disabled]="loading()">
+      <span aria-hidden="true">↻</span> Actualiser
+    </button>
   </header>
 
   @if (success()) { <p class="success" role="status">{{ success() }}</p> }
@@ -33,10 +35,15 @@
                   <option value="public">Publique</option>
                 </select>
               </label>
-              <button type="button" (click)="playPlaylist(playlist)" [disabled]="!tracksFor(playlist).length">
+              <button type="button" class="button--ghost playlist-play-button" (click)="playPlaylist(playlist)" [disabled]="!tracksFor(playlist).length">
                 Lire la playlist
               </button>
-              <button type="button" class="delete-button" (click)="deletePlaylist(playlist)">Supprimer</button>
+              <details class="playlist-more">
+                <summary class="button--ghost" [attr.aria-label]="'Options pour la playlist ' + playlist.name" title="Options de la playlist">⋯</summary>
+                <div class="playlist-more__menu">
+                  <button type="button" class="delete-button" (click)="deletePlaylist(playlist)">Supprimer</button>
+                </div>
+              </details>
             </div>
           </header>
           @if (tracksFor(playlist).length) {

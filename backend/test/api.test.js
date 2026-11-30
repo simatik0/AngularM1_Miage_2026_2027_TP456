@@ -15,6 +15,15 @@ import { Friendship } from "../src/models/Friendship.js";
 import { Block } from "../src/models/Block.js";
 import { Favorite } from "../src/models/Favorite.js";
 import { Notification } from "../src/models/Notification.js";
+import { SocialEvent } from "../src/models/SocialEvent.js";
+import { StudioProject } from "../src/models/StudioProject.js";
+import { StudioUpload } from "../src/models/StudioUpload.js";
+import { StudioFavorite } from "../src/models/StudioFavorite.js";
+import { RefreshSession } from "../src/models/RefreshSession.js";
+import { AuthActionToken } from "../src/models/AuthActionToken.js";
+import { LibraryEntry } from "../src/models/LibraryEntry.js";
+import { ListeningHistory } from "../src/models/ListeningHistory.js";
+import { ListeningEvent } from "../src/models/ListeningEvent.js";
 
 let server, base;
 
@@ -102,6 +111,171 @@ test("schémas Mongoose et relation", async () => {
   );
 });
 
+test("historique privé enregistre une écoute et valide la position", async () => {
+  const userId = new mongoose.Types.ObjectId();
+  const trackId = new mongoose.Types.ObjectId();
+  const secret = process.env.JWT_SECRET || "development-only-secret";
+  const token = jwt.sign({ sub: String(userId) }, secret, { expiresIn: "2h" });
+  const originals = {
+    revokedExists: RevokedToken.exists,
+    findById: Track.findById,
+    historyFind: ListeningHistory.findOne,
+    historyUpdate: ListeningHistory.findOneAndUpdate,
+    eventCreate: ListeningEvent.create,
+  };
+  const updates = [];
+  RevokedToken.exists = async () => null;
+  Track.findById = () => ({
+    select: async () => ({
+      _id: trackId,
+      ownerId: userId,
+      visibility: "private",
+      sharedWith: [],
+    }),
+  });
+  ListeningHistory.findOne = async () => ({ positionMs: 4200 });
+  ListeningEvent.create = async (data) => {
+    assert.deepEqual(data, { userId: String(userId), trackId });
+    return { _id: new mongoose.Types.ObjectId(), playedAt: new Date() };
+  };
+  ListeningHistory.findOneAndUpdate = async (filter, update) => {
+    updates.push({ filter, update });
+    const positionMs = update.$set?.positionMs ?? 4200;
+    return {
+      toPublic: () => ({ trackId: String(trackId), playCount: 1, positionMs }),
+    };
+  };
+
+  try {
+    const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+    const recorded = await fetch(`${base}/api/history/${trackId}`, {
+      method: "POST",
+      headers,
+      body: "{}",
+    });
+    assert.equal(recorded.status, 200);
+    assert.equal((await recorded.json()).positionMs, 4200);
+    assert.equal(updates.length, 0);
+
+    const invalidPosition = await fetch(`${base}/api/history/${trackId}/position`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ positionMs: -1 }),
+    });
+    assert.equal(invalidPosition.status, 400);
+    assert.equal(updates.length, 0);
+
+    const saved = await fetch(`${base}/api/history/${trackId}/position`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ positionMs: 12000 }),
+    });
+    assert.equal(saved.status, 200);
+    assert.equal((await saved.json()).positionMs, 12000);
+    assert.deepEqual(updates[0].filter, { userId: String(userId), trackId });
+    assert.equal(updates[0].update.$set.positionMs, 12000);
+  } finally {
+    RevokedToken.exists = originals.revokedExists;
+    Track.findById = originals.findById;
+    ListeningHistory.findOne = originals.historyFind;
+    ListeningHistory.findOneAndUpdate = originals.historyUpdate;
+    ListeningEvent.create = originals.eventCreate;
+  }
+});
+
+test("historique affiche chaque écoute, conserve les anciennes et supprime une seule entrée", async () => {
+  const userId = new mongoose.Types.ObjectId();
+  const otherId = new mongoose.Types.ObjectId();
+  const trackId = new mongoose.Types.ObjectId();
+  const secret = process.env.JWT_SECRET || "development-only-secret";
+  const token = (id) => jwt.sign({ sub: String(id) }, secret, { expiresIn: "2h" });
+  const headers = (id) => ({ Authorization: `Bearer ${token(id)}`, "Content-Type": "application/json" });
+  const track = {
+    _id: trackId, ownerId: userId, title: "Test", originalName: "test.mp3",
+    mimeType: "audio/mpeg", size: 10, visibility: "private",
+  };
+  const previous = {
+    _id: new mongoose.Types.ObjectId(), userId, trackId, playCount: 2,
+    positionMs: 12000, lastPlayedAt: new Date("2025-01-01"),
+  };
+  const events = [];
+  const originals = [
+    [RevokedToken, "exists", RevokedToken.exists],
+    [Track, "findById", Track.findById],
+    [Track, "find", Track.find],
+    [User, "find", User.find],
+    [ListeningHistory, "find", ListeningHistory.find],
+    [ListeningHistory, "findOne", ListeningHistory.findOne],
+    [ListeningHistory, "updateOne", ListeningHistory.updateOne],
+    [ListeningEvent, "find", ListeningEvent.find],
+    [ListeningEvent, "create", ListeningEvent.create],
+    [ListeningEvent, "deleteOne", ListeningEvent.deleteOne],
+  ];
+  RevokedToken.exists = async () => null;
+  Track.findById = () => ({ select: async () => track });
+  Track.find = () => ({ select: () => ({ lean: async () => [track] }) });
+  User.find = () => ({ select: () => ({ lean: async () => [{ _id: userId, name: "Moi" }] }) });
+  ListeningHistory.findOne = async () => previous;
+  ListeningHistory.find = (filter) => ({ lean: async () => String(filter.userId) === String(userId) ? [previous] : [] });
+  ListeningHistory.updateOne = async (filter) => {
+    if (String(filter.userId) !== String(userId) || previous.playCount <= 0) return { modifiedCount: 0 };
+    previous.playCount--;
+    return { modifiedCount: 1 };
+  };
+  ListeningEvent.find = (filter) => ({
+    lean: async () => events.filter((event) => String(event.userId) === String(filter.userId)),
+  });
+  ListeningEvent.create = async (data) => {
+    const event = { ...data, _id: new mongoose.Types.ObjectId(), playedAt: new Date() };
+    events.push(event);
+    return event;
+  };
+  ListeningEvent.deleteOne = async (filter) => {
+    const index = events.findIndex((event) =>
+      String(event._id) === String(filter._id) && String(event.userId) === String(filter.userId));
+    if (index < 0) return { deletedCount: 0 };
+    events.splice(index, 1);
+    return { deletedCount: 1 };
+  };
+
+  try {
+    for (let i = 0; i < 30; i++) {
+      const response = await fetch(`${base}/api/history/${trackId}`, {
+        method: "POST", headers: headers(userId), body: "{}",
+      });
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).positionMs, 12000);
+    }
+    const first = await (await fetch(`${base}/api/history?limit=20`, { headers: headers(userId) })).json();
+    const second = await (await fetch(`${base}/api/history?page=2&limit=20`, { headers: headers(userId) })).json();
+    assert.equal(first.total, 32);
+    assert.equal(first.pages, 2);
+    assert.equal(first.items.length, 20);
+    assert.equal(second.items.length, 12);
+    assert.equal(new Set([...first.items, ...second.items].map((item) => item.id)).size, 32);
+    assert.equal(second.items.filter((item) => item.legacy && item.playedAt === null).length, 2);
+
+    const eventId = first.items[0].id;
+    const denied = await fetch(`${base}/api/history/entries/${eventId}`, {
+      method: "DELETE", headers: headers(otherId),
+    });
+    assert.equal(denied.status, 404);
+    const removed = await fetch(`${base}/api/history/entries/${eventId}`, {
+      method: "DELETE", headers: headers(userId),
+    });
+    assert.equal(removed.status, 204);
+    const legacy = await fetch(`${base}/api/history/legacy/${trackId}`, {
+      method: "DELETE", headers: headers(userId),
+    });
+    assert.equal(legacy.status, 204);
+    const after = await (await fetch(`${base}/api/history?limit=50`, { headers: headers(userId) })).json();
+    assert.equal(after.total, 30);
+    assert.equal(after.items.filter((item) => item.legacy).length, 1);
+  } finally {
+    for (const [model, method, original] of originals) model[method] = original;
+  }
+});
+
 test("profil privé : expose les informations de base mais masque morceaux et favoris", async () => {
   const viewerId = new mongoose.Types.ObjectId();
   const profileId = new mongoose.Types.ObjectId();
@@ -114,6 +288,8 @@ test("profil privé : expose les informations de base mais masque morceaux et fa
     relationshipCount: Friendship.countDocuments,
     tracks: Track.find,
     favorites: Favorite.find,
+    studioProjects: StudioProject.find,
+    playlists: Playlist.find,
   };
   const profile = {
     _id: profileId,
@@ -135,6 +311,17 @@ test("profil privé : expose les informations de base mais masque morceaux et fa
   Friendship.countDocuments = async () => 0;
   Track.find = () => ({ sort: () => ({ select: () => ({ lean: async () => [] }) }) });
   Favorite.find = () => ({ populate: () => ({ lean: async () => [] }) });
+  StudioProject.find = () => ({
+    sort() { return this; },
+    select() { return this; },
+    lean: async () => [],
+  });
+  Playlist.find = () => ({
+    sort() { return this; },
+    limit() { return this; },
+    select() { return this; },
+    lean: async () => [],
+  });
   const secret = process.env.JWT_SECRET || "development-only-secret";
   const token = jwt.sign({ sub: String(viewerId) }, secret, { expiresIn: "2h" });
 
@@ -159,6 +346,8 @@ test("profil privé : expose les informations de base mais masque morceaux et fa
     Friendship.countDocuments = originals.relationshipCount;
     Track.find = originals.tracks;
     Favorite.find = originals.favorites;
+    StudioProject.find = originals.studioProjects;
+    Playlist.find = originals.playlists;
   }
 });
 
@@ -437,6 +626,236 @@ test("logout révoque le JWT et interdit sa réutilisation", async () => {
   }
 });
 
+test("refresh fait tourner le cookie de session et refuse son rejeu", async () => {
+  const originals = {
+    findOneAndDelete: RefreshSession.findOneAndDelete,
+    create: RefreshSession.create,
+    findById: User.findById,
+  };
+  const userId = new mongoose.Types.ObjectId();
+  const user = {
+    _id: userId,
+    id: String(userId),
+    email: "refresh@example.com",
+    emailVerified: true,
+    toPublic: () => ({ id: String(userId), email: "refresh@example.com" }),
+  };
+  let sessionAvailable = true;
+  const createdSessions = [];
+  RefreshSession.findOneAndDelete = async () => {
+    if (!sessionAvailable) return null;
+    sessionAvailable = false;
+    return { userId };
+  };
+  RefreshSession.create = async (session) => {
+    createdSessions.push(session);
+    return session;
+  };
+  User.findById = async () => user;
+
+  try {
+    const first = await fetch(`${base}/api/auth/refresh`, {
+      method: "POST",
+      headers: { Cookie: "gpc_refresh=previous-refresh-token" },
+    });
+    assert.equal(first.status, 200);
+    assert.ok((await first.json()).token);
+    const cookie = first.headers.get("set-cookie");
+    assert.match(cookie, /gpc_refresh=[^;]+/);
+    assert.match(cookie, /HttpOnly/);
+    assert.match(cookie, /SameSite=Lax/);
+    assert.equal(createdSessions.length, 1);
+    assert.notEqual(createdSessions[0].tokenHash, "previous-refresh-token");
+
+    const replay = await fetch(`${base}/api/auth/refresh`, {
+      method: "POST",
+      headers: { Cookie: "gpc_refresh=previous-refresh-token" },
+    });
+    assert.equal(replay.status, 401);
+    assert.match(replay.headers.get("set-cookie"), /Max-Age=0/);
+  } finally {
+    RefreshSession.findOneAndDelete = originals.findOneAndDelete;
+    RefreshSession.create = originals.create;
+    User.findById = originals.findById;
+  }
+});
+
+test("les fonctions email signalent clairement l'absence de configuration SMTP", async () => {
+  const originals = {
+    host: process.env.MAIL_HOST,
+    user: process.env.MAIL_USER,
+    password: process.env.MAIL_PASSWORD,
+    from: process.env.MAIL_FROM,
+  };
+  delete process.env.MAIL_HOST;
+  delete process.env.MAIL_USER;
+  delete process.env.MAIL_PASSWORD;
+  delete process.env.MAIL_FROM;
+
+  try {
+    const response = await fetch(`${base}/api/auth/password-reset`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "someone@example.com" }),
+    });
+    assert.equal(response.status, 503);
+  } finally {
+    for (const [key, value] of Object.entries({
+      MAIL_HOST: originals.host,
+      MAIL_USER: originals.user,
+      MAIL_PASSWORD: originals.password,
+      MAIL_FROM: originals.from,
+    })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("l'indisponibilité de ClamAV est renvoyée avec un message JSON et bloque l'import", async () => {
+  const originals = {
+    revokedExists: RevokedToken.exists,
+    clamavEnabled: process.env.CLAMAV_ENABLED,
+    clamscanPath: process.env.CLAMSCAN_PATH,
+  };
+  RevokedToken.exists = async () => null;
+  process.env.CLAMAV_ENABLED = "true";
+  process.env.CLAMSCAN_PATH = path.join(
+    path.dirname(process.execPath),
+    `missing-clamscan-${crypto.randomUUID()}`,
+  );
+  const ownerId = new mongoose.Types.ObjectId();
+  const secret = process.env.JWT_SECRET || "development-only-secret";
+  const value = jwt.sign({ sub: String(ownerId) }, secret, { expiresIn: "2h" });
+
+  try {
+    const form = new FormData();
+    form.set("audio", new Blob(["audio"], { type: "audio/wav" }), "scan-test.wav");
+    const response = await fetch(`${base}/api/tracks`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${value}` },
+      body: form,
+    });
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).message, /analyse antivirus est indisponible/);
+  } finally {
+    RevokedToken.exists = originals.revokedExists;
+    if (originals.clamavEnabled === undefined) delete process.env.CLAMAV_ENABLED;
+    else process.env.CLAMAV_ENABLED = originals.clamavEnabled;
+    if (originals.clamscanPath === undefined) delete process.env.CLAMSCAN_PATH;
+    else process.env.CLAMSCAN_PATH = originals.clamscanPath;
+  }
+});
+
+test("suppression de compte vérifie le mot de passe et supprime les données associées", async () => {
+  const methods = [
+    [RevokedToken, "exists"],
+    [RevokedToken, "updateOne"],
+    [RevokedToken, "deleteMany"],
+    [User, "findById"],
+    [Track, "find"],
+    [Track, "deleteMany"],
+    [Track, "updateMany"],
+    [StudioProject, "find"],
+    [StudioProject, "deleteMany"],
+    [StudioProject, "updateMany"],
+    [StudioUpload, "find"],
+    [StudioUpload, "deleteMany"],
+    [Favorite, "deleteMany"],
+    [LibraryEntry, "deleteMany"],
+    [StudioFavorite, "deleteMany"],
+    [Playlist, "deleteMany"],
+    [Playlist, "updateMany"],
+    [Notification, "deleteMany"],
+    [Friendship, "deleteMany"],
+    [Block, "deleteMany"],
+    [SocialEvent, "deleteMany"],
+    [SocialEvent, "updateMany"],
+    [ListeningHistory, "deleteMany"],
+    [ListeningEvent, "deleteMany"],
+    [RefreshSession, "deleteMany"],
+    [AuthActionToken, "deleteMany"],
+  ];
+  const originals = methods.map(([model, method]) => [model, method, model[method]]);
+  const originalDatabase = mongoose.connection.db;
+  const originalGridFSBucket = Object.getOwnPropertyDescriptor(mongoose.mongo, "GridFSBucket");
+  const userId = new mongoose.Types.ObjectId();
+  const trackId = new mongoose.Types.ObjectId();
+  const trackAudioId = new mongoose.Types.ObjectId();
+  const projectId = new mongoose.Types.ObjectId();
+  const uploadAudioId = new mongoose.Types.ObjectId();
+  const deletedFiles = [];
+  let accountDeleted = false;
+  let ownedTrackDeletionFilter;
+  const secret = process.env.JWT_SECRET || "development-only-secret";
+  const value = jwt.sign({ sub: String(userId) }, secret, { expiresIn: "2h" });
+
+  for (const [model, method] of methods) {
+    model[method] = async () => ({ deletedCount: 1 });
+  }
+  RevokedToken.exists = async () => null;
+  RevokedToken.updateOne = async () => ({ acknowledged: true });
+  User.findById = () => ({
+    select: async (fields) => {
+      assert.equal(fields, "+passwordHash");
+      return {
+        verifyPassword: async (password) => password === "CorrectPassword123",
+        deleteOne: async () => { accountDeleted = true; },
+      };
+    },
+  });
+  Track.find = (filter) => {
+    assert.deepEqual(filter, { ownerId: String(userId) });
+    return {
+      select: async () => [{ _id: trackId, id: String(trackId), audioFileId: trackAudioId }],
+    };
+  };
+  Track.deleteMany = async (filter) => {
+    ownedTrackDeletionFilter = filter;
+    return { deletedCount: 1 };
+  };
+  StudioProject.find = () => ({ select: async () => [{ _id: projectId }] });
+  StudioUpload.find = () => ({
+    select: async () => [{ audioFileId: uploadAudioId }],
+  });
+
+  class FakeGridFSBucket {
+    find() {
+      return { hasNext: async () => true };
+    }
+
+    async delete(fileId) {
+      deletedFiles.push(String(fileId));
+    }
+  }
+  mongoose.connection.db = {};
+  Object.defineProperty(mongoose.mongo, "GridFSBucket", {
+    configurable: true,
+    writable: true,
+    value: FakeGridFSBucket,
+  });
+
+  try {
+    const response = await fetch(`${base}/api/users/me`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${value}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ password: "CorrectPassword123", confirmation: "SUPPRIMER" }),
+    });
+    assert.equal(response.status, 204);
+    assert.equal(accountDeleted, true);
+    assert.deepEqual(ownedTrackDeletionFilter, { ownerId: String(userId) });
+    assert.deepEqual(deletedFiles.sort(), [String(trackAudioId), String(uploadAudioId)].sort());
+    assert.match(response.headers.get("set-cookie"), /Max-Age=0/);
+  } finally {
+    for (const [model, method, original] of originals) model[method] = original;
+    mongoose.connection.db = originalDatabase;
+    Object.defineProperty(mongoose.mongo, "GridFSBucket", originalGridFSBucket);
+  }
+});
+
 test("suppression authentifiée efface la piste MongoDB et le fichier audio", async () => {
   const originalFindOne = Track.findOne;
   const originalDeleteOne = Track.deleteOne;
@@ -523,6 +942,7 @@ test("stocke un upload audio dans GridFS et le restitue avec l'autorisation du p
   const originalCreate = Track.create;
   const originalFindOne = Track.findOne;
   const originalExists = RevokedToken.exists;
+  const originalUserFindById = User.findById;
   const originalDatabase = mongoose.connection.db;
   const originalGridFSBucket = Object.getOwnPropertyDescriptor(mongoose.mongo, "GridFSBucket");
   const database = {};
@@ -566,6 +986,7 @@ test("stocke un upload audio dans GridFS et le restitue avec l'autorisation du p
   });
   mongoose.connection.db = database;
   RevokedToken.exists = async () => null;
+  User.findById = () => ({ select: async () => ({ profileVisibility: "public" }) });
   Track.create = async (document) => {
     assert.equal(document.ownerId, String(ownerId));
     assert.ok(document.audioFileId instanceof mongoose.Types.ObjectId);
@@ -639,6 +1060,7 @@ test("stocke un upload audio dans GridFS et le restitue avec l'autorisation du p
     Track.create = originalCreate;
     Track.findOne = originalFindOne;
     RevokedToken.exists = originalExists;
+    User.findById = originalUserFindById;
     mongoose.connection.db = originalDatabase;
     Object.defineProperty(mongoose.mongo, "GridFSBucket", originalGridFSBucket);
   }

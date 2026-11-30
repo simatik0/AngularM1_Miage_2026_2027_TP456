@@ -32,8 +32,8 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 
 | Jalon | Fonction principale | Statut |
 |---|---|---|
-| M0 | Prototype, compte, profil et lecteur | [x] |
-| M1 | Visibilité publique et partage privé | [x] |
+| M0 | Prototype, compte, profil et lecteur | [/] |
+| M1 | Visibilité publique et partage privé | [/] |
 | M2 | Social : abonnements, recherche et activité | [/] |
 | M3 | Capsules sonores | [ ] |
 | M4 | Écoute synchronisée et réactions temporelles | [ ] |
@@ -54,8 +54,8 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Déconnexion.
 - [x] Révocation du token au logout.
 - [x] Protection des routes frontend avec `authGuard`.
-- [ ] Rafraîchissement automatique de session.
-- [ ] Confirmation ou réinitialisation du mot de passe.
+- [x] Rafraîchissement automatique de session avec rotation du cookie HttpOnly.
+- [x] Confirmation email et réinitialisation du mot de passe si SMTP configuré.
 
 ## Profil utilisateur
 
@@ -82,8 +82,8 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Profil type réseau social avec grille des morceaux.
 - [x] Menu LinkedIn pour la photo de profil.
 - [x] Paramètres du compte derrière un engrenage.
-- [ ] Page publique contenant les morceaux publics et les collections publiques.
-- [ ] Modification et suppression définitive du compte.
+- [x] Page publique contenant les morceaux publics et les collections publiques.
+- [x] Modification et suppression définitive du compte avec vérification du mot de passe.
 
 ## Import et stockage des morceaux
 
@@ -95,8 +95,8 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Suppression du fichier audio associé.
 - [x] Suppression réservée au propriétaire.
 - [x] Flux audio réservé aux utilisateurs autorisés.
-- [ ] Scan antivirus ou validation approfondie des fichiers.
-- [ ] Chunks plus robustes pour les fichiers volumineux.
+- [x] Scan local ClamAV activé en production et fail-closed lorsqu'il est activé.
+- [x] Uploads reprenables par blocs de 5 Mio, conservation 24 h et scan antivirus après assemblage.
 
 ## Métadonnées musicales
 
@@ -133,10 +133,10 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Tri par date ancienne.
 - [x] Tri par titre.
 - [x] Tri par BPM.
-- [ ] Pagination avec recherche globale et filtres serveur.
-- [ ] Recherche insensible aux accents.
-- [ ] Recherche globale sur tous les morceaux publics.
-- [ ] Liste des ajouts récents publics.
+- [x] Pagination avec recherche globale et filtres serveur.
+- [x] Recherche insensible aux accents.
+- [x] Recherche globale sur tous les morceaux publics.
+- [x] Liste paginée des ajouts récents publics.
 
 ## Lecture audio
 
@@ -150,10 +150,10 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Suppression d'un élément de la file.
 - [x] Arrêt lors de la suppression du morceau courant.
 - [x] Gestion des erreurs de chargement.
-- [ ] Préchargement du morceau suivant.
-- [ ] Historique des écoutes.
-- [ ] Comptage privé des écoutes.
-- [ ] Mémorisation de la position d'écoute.
+- [x] Préchargement du morceau suivant (hors projets Studio).
+- [x] Historique privé des écoutes, paginé et supprimable.
+- [x] Comptage privé des écoutes par compte.
+- [x] Mémorisation et reprise de la position d'écoute.
 
 ## Favoris
 
@@ -163,7 +163,7 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Liste des favoris.
 - [x] Liste des identifiants favoris.
 - [x] Choix de visibilité public/privé pour chaque favori.
-- [ ] Statistiques agrégées anonymisées.
+- [x] Statistiques agrégées anonymisées (affichées à partir de cinq utilisateurs distincts).
 
 ## Playlists
 
@@ -175,7 +175,7 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Lecture complète d'une playlist.
 - [x] Nom limité à 60 caractères.
 - [x] Playlists privées.
-- [ ] Playlist publique.
+- [x] Playlist publique (visibilité réglable et affichage sur les profils).
 - [ ] Playlist collaborative.
 - [ ] Réorganisation des pistes par glisser-déposer.
 - [ ] Export d'une playlist.
@@ -191,7 +191,7 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Thème sombre.
 - [x] Interface responsive.
 - [x] Notifications de succès et d'erreur.
-- [x] Pages connexion, inscription, profil, bibliothèque, favoris et playlists.
+- [x] Pages connexion, inscription, profil, bibliothèque, favoris, historique et playlists.
 - [ ] États de chargement uniformes sur toutes les nouvelles pages.
 - [ ] Navigation clavier complète.
 - [ ] Contraste validé pour les thèmes.
@@ -273,7 +273,7 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 
 - [x] Créer une page de profil public côté API et frontend.
 - [x] Afficher les morceaux accessibles dans le profil.
-- [ ] Afficher les playlists publiques.
+- [x] Afficher les playlists publiques.
 - [x] Afficher les favoris explicitement publics.
 - [ ] Afficher les capsules publiées.
 - [x] Afficher les statistiques d'abonnés et d'abonnements.

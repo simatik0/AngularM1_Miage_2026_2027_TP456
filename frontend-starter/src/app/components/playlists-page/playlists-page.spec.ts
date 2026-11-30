@@ -85,4 +85,27 @@ describe('PlaylistsPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Aucune sélection');
     expect(fixture.componentInstance.tracks()).toHaveLength(2);
   });
+
+  it('place la suppression dans le menu et demande confirmation', () => {
+    http.expectOne('/api/playlists').flush([
+      { id: 'playlist-1', name: 'Répétition', trackIds: [], createdAt: track.createdAt, visibility: 'private' },
+    ]);
+    http.expectOne('/api/tracks?page=1&limit=20').flush({
+      items: [], page: 1, limit: 20, total: 0, pages: 1,
+    });
+    fixture.detectChanges();
+
+    const menu = fixture.nativeElement.querySelector('.playlist-more') as HTMLDetailsElement;
+    expect(menu.open).toBe(false);
+    expect(menu.querySelector('summary')?.getAttribute('aria-label')).toContain('Répétition');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    menu.open = true;
+    const deleteButton = menu.querySelector('.delete-button') as HTMLButtonElement;
+    deleteButton.click();
+    http.expectNone('/api/playlists/playlist-1');
+    deleteButton.click();
+    http.expectOne({ method: 'DELETE', url: '/api/playlists/playlist-1' }).flush(null);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    confirm.mockRestore();
+  });
 });

@@ -28,7 +28,6 @@
 .notification-dropdown { position: absolute; top: calc(100% + 0.55rem); right: 0; z-index: 30; width: min(24rem, calc(100vw - 2rem)); max-height: min(70vh, 31rem); overflow: hidden; background: var(--surface-solid); border: 1px solid var(--line); border-radius: 0.9rem; box-shadow: 0 16px 38px rgb(0 0 0 / 28%); }
 .notification-heading { display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1rem; border-bottom: 1px solid var(--line); }
 .notification-heading strong { color: var(--text); }
-.notification-heading button { min-height: 2rem; padding: 0.35rem 0.55rem; color: var(--muted); font-size: 0.72rem; background: transparent; border: 0; box-shadow: none; }
 .notification-list { max-height: min(58vh, 26rem); overflow-y: auto; }
 .notification-item { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); gap: 0.75rem; padding: 0.85rem 1rem; border-bottom: 1px solid var(--line); cursor: pointer; }
 .notification-item:last-child { border-bottom: 0; }
@@ -38,8 +37,6 @@
 .notification-content p { margin: 0; color: var(--text); font-size: 0.82rem; line-height: 1.35; }
 .notification-content small { display: block; margin-top: 0.25rem; color: var(--muted); font-size: 0.68rem; }
 .notification-actions { display: flex; gap: 0.45rem; margin-top: 0.6rem; }
-.notification-actions button { min-height: 2.1rem; padding: 0.35rem 0.7rem; font-size: 0.72rem; }
-.notification-actions .notification-refuse { color: var(--text); background: var(--surface); border-color: var(--line); box-shadow: none; }
 .notification-empty { margin: 0; padding: 2rem 1rem; color: var(--muted); text-align: center; }
 .avatar-trigger { display: grid; width: 2.75rem; height: 2.75rem; min-height: 2.75rem; padding: 0; overflow: hidden; place-items: center; color: var(--accent); font-size: 1.25rem; background: var(--surface); border: 2px solid var(--camel); border-radius: 50%; }
 .avatar-trigger img { width: 100%; height: 100%; object-fit: cover; }

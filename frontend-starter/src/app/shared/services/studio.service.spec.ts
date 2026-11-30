@@ -10,12 +10,16 @@ describe('StudioService', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
+    sessionStorage.clear();
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     service = TestBed.inject(StudioService);
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    sessionStorage.clear();
+  });
 
   it('liste, crée, renomme et supprime les projets', () => {
     service.listProjects().subscribe();
@@ -46,9 +50,22 @@ describe('StudioService', () => {
   it('importe un MP3 en multipart et télécharge son audio', () => {
     const file = new File(['mp3'], 'voix.mp3', { type: 'audio/mpeg' });
     service.uploadMp3(file).subscribe();
+    const init = http.expectOne('/api/uploads/resumable');
+    expect(init.request.body).toEqual({
+      target: 'studio', originalName: 'voix.mp3', mimeType: 'audio/mpeg', size: file.size,
+    });
+    init.flush({
+      uploadId: 'upload-1', chunkSize: 5 * 1024 * 1024, totalChunks: 1, uploadedChunks: [],
+      target: 'studio', originalName: 'voix.mp3', mimeType: 'audio/mpeg', size: file.size,
+    });
+    const chunk = http.expectOne('/api/uploads/resumable/upload-1/0');
+    expect(chunk.request.method).toBe('PUT');
+    expect(chunk.request.body).toBeInstanceOf(Blob);
+    chunk.flush({ uploadId: 'upload-1', chunkSize: 5 * 1024 * 1024, totalChunks: 1, uploadedChunks: [0] });
     const upload = http.expectOne('/api/studio/uploads');
     expect(upload.request.method).toBe('POST');
-    expect((upload.request.body as FormData).get('audio')).toBeInstanceOf(File);
+    expect((upload.request.body as FormData).get('uploadId')).toBe('upload-1');
+    upload.flush({ id: 'u1', name: 'voix' });
 
     service.uploadAudio('u1').subscribe();
     const audio = http.expectOne('/api/studio/uploads/u1/audio');

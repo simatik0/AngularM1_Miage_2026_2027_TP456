@@ -42,8 +42,6 @@
 
 .social-section form button,
 .social-user-row > button {
-  min-height: 2.5rem;
-  padding: 0.55rem 0.9rem;
   white-space: nowrap;
 }
 
@@ -141,7 +139,6 @@
 .activity-content small { color: var(--muted); }
 .activity-hide { width: 2rem; min-height: 2rem; padding: 0; color: var(--muted); background: transparent; border: 1px solid var(--line); box-shadow: none; }
 .activity-pager { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-top: 0.7rem; }
-.activity-pager button { min-height: 2.25rem; }
 
 @media (max-width: 560px) {
   .social-page {

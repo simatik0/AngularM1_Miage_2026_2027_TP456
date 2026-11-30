@@ -44,7 +44,6 @@
 .project-card h2 { margin: 0; font-size: 1.3rem; }
 .project-card small { font-size: 0.78rem; }
 .project-card__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.project-card__actions .button, .project-card__actions button { min-height: 2.3rem; padding: 0.45rem 0.8rem; font-size: 0.8rem; }
 .rename-form { display: grid; gap: 0.6rem; padding-right: 4rem; }
 .empty-state { display: grid; justify-items: center; gap: 0.4rem; text-align: center; }
 .empty-state > span { font-size: 2.2rem; }

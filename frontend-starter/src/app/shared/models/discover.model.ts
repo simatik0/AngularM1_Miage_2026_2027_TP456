@@ -14,7 +14,7 @@ export interface DiscoverItem {
   mimeType: string | null;
   hasCover?: boolean;
   trackCount: number | null;
-  favoriteCount: number;
+  favoriteCount: number | null;
   isFavorite: boolean;
   isOwn: boolean;
   publishedAt: string;
@@ -23,7 +23,10 @@ export interface DiscoverItem {
 
 export interface DiscoverPage {
   items: DiscoverItem[];
+  page: number;
+  limit: number;
   total: number;
+  pages: number;
 }
 
 /** Préfixe des identifiants de créations dans le lecteur, pour ne pas les confondre avec des pistes. */

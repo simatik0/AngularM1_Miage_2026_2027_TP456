@@ -44,28 +44,8 @@
   flex-wrap: wrap;
 }
 
-.refresh-button,
-.play-all-button {
-  min-height: 2.3rem;
-  padding: 0.45rem 0.9rem;
-  font-size: 0.8rem;
-}
-
 .play-all-button {
   gap: 0.4rem;
-  background: var(--accent);
-  color: #FFF9EF;
-}
-
-.refresh-button {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--line);
-  box-shadow: none;
-}
-
-.refresh-button:hover {
-  background: var(--surface-soft);
 }
 
 .favorite-track-list {
@@ -224,19 +204,7 @@
 }
 
 .favorite-visibility-button {
-  min-height: 2rem;
-  padding: 0.35rem 0.6rem;
-  color: var(--text);
-  font-size: 0.7rem;
-  background: var(--surface-soft);
-  border: 1px solid var(--line);
-  box-shadow: none;
   white-space: nowrap;
-}
-
-.favorite-visibility-button:hover {
-  background: var(--surface);
-  box-shadow: none;
 }
 
 .track-tags {

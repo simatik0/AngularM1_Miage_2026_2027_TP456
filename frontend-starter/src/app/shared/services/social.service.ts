@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { User } from '../models/user.model';
 import { Track } from '../models/track.model';
 import { Page } from '../models/page.model';
+import { StudioProjectSummary } from '../models/studio.model';
 
 export interface FriendRequest {
   id: string;
@@ -126,6 +127,8 @@ export class SocialService {
     return this.http.get<User & {
       tracks: Track[];
       favorites: Track[];
+      studioProjects: StudioProjectSummary[];
+      playlists: Array<{ id: string; name: string; trackIds: string[]; createdAt: string }>;
       followersCount: number;
       followingCount: number;
       followStatus: NonNullable<User['followStatus']>;

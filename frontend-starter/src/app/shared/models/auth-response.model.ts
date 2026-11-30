@@ -5,3 +5,10 @@ export interface AuthResponse {
   token: string;
   user: User;
 }
+
+export interface RegistrationResponse {
+  token?: string;
+  user?: User;
+  requiresEmailVerification?: boolean;
+  message?: string;
+}

@@ -50,8 +50,12 @@ export class RegisterPageComponent {
 
     const values = this.form.getRawValue();
     this.auth.register(values.name.trim(), values.email, values.password).subscribe({
-      next: () => {
-        void this.router.navigateByUrl('/profile');
+      next: (response) => {
+        void this.router.navigateByUrl(
+          response.requiresEmailVerification
+            ? `/verify-email?email=${encodeURIComponent(values.email)}`
+            : '/profile',
+        );
       },
       error: (error: { error?: { message?: string } }) => {
         this.error.set(error.error?.message ?? 'Erreur d’inscription');

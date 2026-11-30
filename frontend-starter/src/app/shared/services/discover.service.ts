@@ -8,6 +8,7 @@ export interface DiscoverQuery {
   type?: DiscoverType;
   q?: string;
   limit?: number;
+  page?: number;
 }
 
 /** Contenus publics et favoris des créations du studio. */
@@ -15,9 +16,10 @@ export interface DiscoverQuery {
 export class DiscoverService {
   private readonly http = inject(HttpClient);
 
-  list({ sort, type = 'all', q = '', limit = 12 }: DiscoverQuery) {
+  list({ sort, type = 'all', q = '', limit = 12, page = 1 }: DiscoverQuery) {
     let params = new HttpParams().set('sort', sort).set('type', type).set('limit', limit);
     if (q.trim()) params = params.set('q', q.trim());
+    if (page > 1) params = params.set('page', page);
     return this.http.get<DiscoverPage>('/api/discover', { params });
   }
 

@@ -19,8 +19,7 @@ import { getAudioBucket } from "./audio-storage.js";
 
 const DEFAULT_LIMIT = 12;
 const MAX_LIMIT = 50;
-/** Nombre maximal de contenus publics examinés par requête (classement fait en mémoire). */
-const MAX_CANDIDATES = 1000;
+const MAX_PAGE = 1000000;
 
 function badRequest(message) {
   const error = new Error(message);
@@ -33,7 +32,27 @@ export function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Valide `type`, `sort`, `q` et `limit` de GET /api/discover. */
+const ACCENT_GROUPS = {
+  a: "aàáâãäå",
+  c: "cç",
+  e: "eèéêë",
+  i: "iìíîï",
+  n: "nñ",
+  o: "oòóôõö",
+  u: "uùúûü",
+  y: "yýÿ",
+};
+
+/** Produit une expression régulière sûre qui considère les lettres accentuées comme leur base. */
+export function accentInsensitivePattern(value) {
+  return [...value].map((character) => {
+    const base = character.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const group = ACCENT_GROUPS[base];
+    return group ? `[${group}]` : escapeRegex(base);
+  }).join("");
+}
+
+/** Valide `type`, `sort`, `q`, `page` et `limit` de GET /api/discover. */
 export function parseDiscoverQuery(query = {}) {
   const type = query.type ?? "all";
   const sort = query.sort ?? "recent";
@@ -46,7 +65,11 @@ export function parseDiscoverQuery(query = {}) {
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
     throw badRequest(`La limite doit être un entier entre 1 et ${MAX_LIMIT}`);
   }
-  return { type, sort, q, limit };
+  const page = query.page === undefined ? 1 : Number(query.page);
+  if (!Number.isInteger(page) || page < 1 || page > MAX_PAGE) {
+    throw badRequest(`La page doit être un entier entre 1 et ${MAX_PAGE}`);
+  }
+  return { type, sort, q, page, limit };
 }
 
 function publishedTime(item) {
@@ -150,6 +173,13 @@ async function buildItems({ tracks, projects }, userId) {
   ];
 }
 
+function hideSmallFavoriteCounts(items) {
+  return items.map((item) => ({
+    ...item,
+    favoriteCount: item.favoriteCount >= 5 ? item.favoriteCount : null,
+  }));
+}
+
 /** Filtre MongoDB des projets publics réellement écoutables (au moins une piste). */
 const PUBLIC_PROJECT = { visibility: "public", "tracks.0": { $exists: true } };
 
@@ -169,13 +199,13 @@ export function registerDiscoverRoutes(app, { auth }) {
    */
   app.get("/api/discover", auth, async (req, res, next) => {
     try {
-      const { type, sort, q, limit } = parseDiscoverQuery(req.query);
-      console.log(`[discover] type=${type} sort=${sort} q="${q}" limit=${limit} user=${req.auth.sub}`);
+      const { type, sort, q, page, limit } = parseDiscoverQuery(req.query);
+      console.log(`[discover] type=${type} sort=${sort} q="${q}" page=${page} limit=${limit} user=${req.auth.sub}`);
 
       let textFilter = {};
       let projectTextFilter = {};
       if (q) {
-        const pattern = new RegExp(escapeRegex(q), "i");
+        const pattern = new RegExp(accentInsensitivePattern(q), "i");
         const creators = await User.find({ name: pattern }).select("_id").lean();
         const creatorIds = creators.map((user) => user._id);
         textFilter = { $or: [{ title: pattern }, { ownerId: { $in: creatorIds } }] };
@@ -188,20 +218,24 @@ export function registerDiscoverRoutes(app, { auth }) {
           : Track.find({ visibility: "public", ...textFilter })
             .select("title ownerId mimeType hasCover publishedAt createdAt")
             .sort({ publishedAt: -1, createdAt: -1 })
-            .limit(MAX_CANDIDATES)
             .lean(),
         type === "mp3"
           ? []
           : StudioProject.find({ ...PUBLIC_PROJECT, ...projectTextFilter })
             .select("name ownerId tracks.clipId publishedAt createdAt updatedAt")
             .sort({ publishedAt: -1, createdAt: -1 })
-            .limit(MAX_CANDIDATES)
             .lean(),
       ]);
 
       const items = sortDiscoverItems(await buildItems({ tracks, projects }, req.auth.sub), sort);
       console.log(`[discover] ${Math.min(limit, items.length)} élément(s) envoyé(s) sur ${items.length}`);
-      return res.json({ items: items.slice(0, limit), total: items.length });
+      return res.json({
+        items: hideSmallFavoriteCounts(items.slice((page - 1) * limit, page * limit)),
+        page,
+        limit,
+        total: items.length,
+        pages: Math.max(1, Math.ceil(items.length / limit)),
+      });
     } catch (error) {
       console.error("[discover] Erreur de lecture des contenus publics", error);
       return next(error);
@@ -274,7 +308,7 @@ export function registerDiscoverRoutes(app, { auth }) {
       const items = await buildItems({ tracks: [], projects }, req.auth.sub);
       const order = new Map(ids.map((id, index) => [String(id), index]));
       items.sort((a, b) => order.get(a.id) - order.get(b.id));
-      return res.json(items);
+      return res.json(hideSmallFavoriteCounts(items));
     } catch (error) {
       console.error("[favorites] Erreur de lecture des créations favorites", error);
       return next(error);

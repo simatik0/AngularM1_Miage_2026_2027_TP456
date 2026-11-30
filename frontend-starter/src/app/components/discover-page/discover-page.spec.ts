@@ -34,8 +34,12 @@ describe('DiscoverPageComponent', () => {
     vi.advanceTimersByTime(350);
     const popularRequest = http.expectOne((req) => req.url === '/api/discover' && req.params.get('sort') === 'popular');
     const recentRequest = http.expectOne((req) => req.url === '/api/discover' && req.params.get('sort') === 'recent');
-    popularRequest.flush({ items: popular, total: popular.length });
-    recentRequest.flush({ items: recent, total });
+    popularRequest.flush({
+      items: popular, page: 1, limit: 6, total: popular.length, pages: Math.max(1, Math.ceil(popular.length / 6)),
+    });
+    recentRequest.flush({
+      items: recent, page: 1, limit: 12, total, pages: Math.max(1, Math.ceil(total / 12)),
+    });
     fixture.detectChanges();
     return { popular: popularRequest, recent: recentRequest };
   }
@@ -93,6 +97,18 @@ describe('DiscoverPageComponent', () => {
     expect(requests.recent.request.params.get('q')).toBe('alice');
   });
 
+  it('charge les publications publiques suivantes depuis la page demandée', () => {
+    flushSections(popularItems, recentItems, 15);
+    component.loadMore('recent');
+    const request = http.expectOne(req =>
+      req.url === '/api/discover' && req.params.get('sort') === 'recent' && req.params.get('page') === '2',
+    );
+    const nextItem = item({ id: 't3', title: 'Nouvelle publication' });
+    request.flush({ items: [nextItem], page: 2, limit: 12, total: 15, pages: 2 });
+    expect(component.recent().map((entry) => entry.id)).toContain('t3');
+    expect(component.recentPage()).toBe(2);
+  });
+
   it('distingue l’absence de contenu public et une recherche sans résultat', () => {
     flushSections([], [], 0);
     const element = fixture.nativeElement as HTMLElement;
@@ -114,14 +130,14 @@ describe('DiscoverPageComponent', () => {
 
     component.toggleFavorite(component.popular()[1]);
     http.expectOne({ method: 'POST', url: '/api/favorites/studio/p1' }).flush({});
-    expect(component.popular()[1].favoriteCount).toBe(3);
+    expect(component.popular()[1].favoriteCount).toBeNull();
   });
 
   it('annule le favori si le serveur le refuse', () => {
     flushSections(popularItems, recentItems);
     component.toggleFavorite(component.popular()[0]);
     http.expectOne('/api/favorites/t2').flush({ message: 'Piste inconnue' }, { status: 404, statusText: 'Not Found' });
-    expect(component.popular()[0]).toMatchObject({ isFavorite: false, favoriteCount: 4 });
+    expect(component.popular()[0]).toMatchObject({ isFavorite: false, favoriteCount: null });
     expect(component.actionError()).toContain('Hit');
   });
 

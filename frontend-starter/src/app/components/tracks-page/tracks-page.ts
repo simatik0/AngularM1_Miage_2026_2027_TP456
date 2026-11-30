@@ -6,7 +6,7 @@ import { RouterLink } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { finalize, Observable, Subscription } from 'rxjs';
 import { Track, TrackAnalysis, TrackMetadata, Visibility } from '../../shared/models/track.model';
-import { Playlist, TrackService } from '../../shared/services/track.service';
+import { Playlist, TrackListFilters, TrackService } from '../../shared/services/track.service';
 import { FavoriteService } from '../../shared/services/favorite.service';
 import { AudioPlaybackService } from '../../shared/services/audio-playback.service';
 import { AudioAnalysisService } from '../../shared/services/audio-analysis.service';
@@ -40,6 +40,7 @@ export class TracksPageComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
   private listRequest?: Subscription;
+  private filterRequestTimer?: ReturnType<typeof setTimeout>;
   private destroyed = false;
 
   // Même limite et mêmes types MIME que Multer dans le backend.
@@ -54,6 +55,7 @@ export class TracksPageComponent {
   readonly tracks = signal<Track[]>([]);
   readonly page = signal(1);
   readonly pages = signal(1);
+  readonly total = signal(0);
   readonly loading = signal(false);
   readonly listError = signal('');
   readonly uploading = signal(false);
@@ -108,41 +110,7 @@ export class TracksPageComponent {
     level: new FormControl<Track['level']>('', { nonNullable: true }),
     visibility: new FormControl<'public' | 'friends' | 'private'>('private', { nonNullable: true }),
   });
-  readonly visibleTracks = computed(() => {
-    const query = this.searchQuery().trim().toLocaleLowerCase();
-    const bpmMin = this.bpmMinFilter() ? Number(this.bpmMinFilter()) : null;
-    const bpmMax = this.bpmMaxFilter() ? Number(this.bpmMaxFilter()) : null;
-    const keyQuery = this.keyFilter().trim().toLocaleLowerCase();
-    const tuningQuery = this.tuningFilter().trim().toLocaleLowerCase();
-    const genreQuery = this.genreFilter().trim().toLocaleLowerCase();
-    const now = Date.now();
-    const dateThreshold = this.dateFilter()
-      ? now - Number(this.dateFilter()) * 24 * 60 * 60 * 1000
-      : 0;
-    const filtered = this.tracks().filter((track) => {
-      const matchesQuery = !query ||
-        track.title.toLocaleLowerCase().includes(query) ||
-        track.originalName.toLocaleLowerCase().includes(query);
-      const matchesFormat = !this.formatFilter() || this.formatLabel(track.mimeType) === this.formatFilter();
-      const matchesDate = !dateThreshold || new Date(track.createdAt).getTime() >= dateThreshold;
-      const matchesBpm = (bpmMin === null || (track.bpm !== null && track.bpm >= bpmMin)) &&
-        (bpmMax === null || (track.bpm !== null && track.bpm <= bpmMax));
-      const matchesMusic = (!keyQuery || track.key.toLocaleLowerCase().includes(keyQuery)) &&
-        (!tuningQuery || track.tuning.toLocaleLowerCase().includes(tuningQuery)) &&
-        (!genreQuery || track.genre.toLocaleLowerCase().includes(genreQuery)) &&
-        (!this.levelFilter() || track.level === this.levelFilter());
-      return matchesQuery && matchesFormat && matchesDate && matchesBpm && matchesMusic &&
-        (!this.favoritesOnly() || this.favorites().includes(track.id));
-    });
-    return filtered.sort((first, second) => {
-      switch (this.sortOrder()) {
-        case 'oldest': return first.createdAt.localeCompare(second.createdAt);
-        case 'title': return first.title.localeCompare(second.title, 'fr');
-        case 'bpm': return (first.bpm ?? Number.MAX_SAFE_INTEGER) - (second.bpm ?? Number.MAX_SAFE_INTEGER);
-        default: return second.createdAt.localeCompare(first.createdAt);
-      }
-    });
-  });
+  readonly visibleTracks = computed(() => this.tracks());
   readonly progressPercent = computed(() =>
     this.duration() > 0 ? Math.min(100, (this.currentTime() / this.duration()) * 100) : 0,
   );
@@ -167,6 +135,7 @@ export class TracksPageComponent {
     this.form.controls.visibility.setValue(profileVisibility === 'private' ? 'private' : 'public');
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
+      if (this.filterRequestTimer) clearTimeout(this.filterRequestTimer);
       this.releaseCoverPreview();
       for (const url of this.authorAvatarUrls().values()) URL.revokeObjectURL(url);
     });
@@ -258,11 +227,15 @@ export class TracksPageComponent {
   }
 
   load(page = this.page()): void {
+    if (this.filterRequestTimer) {
+      clearTimeout(this.filterRequestTimer);
+      this.filterRequestTimer = undefined;
+    }
     // Une ancienne réponse ne doit pas écraser la page demandée ensuite.
     this.listRequest?.unsubscribe();
     this.listError.set('');
     this.loading.set(true);
-    this.listRequest = this.service.list(page, this.limit).pipe(
+    this.listRequest = this.service.list(page, this.limit, this.listFilters()).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.loading.set(false)),
     ).subscribe({
@@ -271,6 +244,7 @@ export class TracksPageComponent {
         this.tracks.set(response.items);
         this.page.set(response.page);
         this.pages.set(response.pages);
+        this.total.set(response.total);
         this.loadAuthorAvatars(response.items);
       },
       error: (error) => {
@@ -426,7 +400,10 @@ export class TracksPageComponent {
 
   loadFavorites(): void {
     this.favoriteService.listIds().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (ids) => this.favorites.set(ids),
+      next: (ids) => {
+        this.favorites.set(ids);
+        if (this.favoritesOnly()) this.load(1);
+      },
       error: (error: unknown) => {
         console.error('[TracksPage] Erreur de chargement des favoris', error);
       },
@@ -444,6 +421,9 @@ export class TracksPageComponent {
       : this.favoriteService.add(trackId);
 
     operation.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        if (this.favoritesOnly()) this.load(1);
+      },
       error: (error: unknown) => {
         console.error('[TracksPage] Erreur lors de la mise à jour des favoris', error);
         this.favorites.update((favorites) =>
@@ -476,46 +456,86 @@ export class TracksPageComponent {
 
   toggleFavoritesFilter(): void {
     this.favoritesOnly.update((enabled) => !enabled);
+    this.reloadForFilters();
   }
 
   setSearchQuery(event: Event): void {
     this.searchQuery.set((event.target as HTMLInputElement).value);
+    this.reloadForFilters(true);
   }
 
   setFormatFilter(event: Event): void {
     this.formatFilter.set((event.target as HTMLSelectElement).value);
+    this.reloadForFilters();
   }
 
   setDateFilter(event: Event): void {
     this.dateFilter.set((event.target as HTMLSelectElement).value);
+    this.reloadForFilters();
   }
 
   setSortOrder(event: Event): void {
     this.sortOrder.set((event.target as HTMLSelectElement).value);
+    this.reloadForFilters();
   }
 
   setBpmMinFilter(event: Event): void {
     this.bpmMinFilter.set((event.target as HTMLInputElement).value);
+    this.reloadForFilters(true);
   }
 
   setBpmMaxFilter(event: Event): void {
     this.bpmMaxFilter.set((event.target as HTMLInputElement).value);
+    this.reloadForFilters(true);
   }
 
   setKeyFilter(event: Event): void {
     this.keyFilter.set((event.target as HTMLInputElement).value);
+    this.reloadForFilters(true);
   }
 
   setTuningFilter(event: Event): void {
     this.tuningFilter.set((event.target as HTMLInputElement).value);
+    this.reloadForFilters(true);
   }
 
   setGenreFilter(event: Event): void {
     this.genreFilter.set((event.target as HTMLInputElement).value);
+    this.reloadForFilters(true);
   }
 
   setLevelFilter(event: Event): void {
     this.levelFilter.set((event.target as HTMLSelectElement).value);
+    this.reloadForFilters();
+  }
+
+  private listFilters(): TrackListFilters {
+    return {
+      q: this.searchQuery().trim(),
+      format: this.formatFilter(),
+      dateDays: this.dateFilter(),
+      sort: this.sortOrder(),
+      bpmMin: this.bpmMinFilter(),
+      bpmMax: this.bpmMaxFilter(),
+      key: this.keyFilter().trim(),
+      tuning: this.tuningFilter().trim(),
+      genre: this.genreFilter().trim(),
+      level: this.levelFilter(),
+      favoritesOnly: this.favoritesOnly(),
+    };
+  }
+
+  private reloadForFilters(debounce = false): void {
+    if (this.filterRequestTimer) clearTimeout(this.filterRequestTimer);
+    this.page.set(1);
+    if (debounce) {
+      this.filterRequestTimer = setTimeout(() => {
+        this.filterRequestTimer = undefined;
+        this.load(1);
+      }, 250);
+      return;
+    }
+    this.load(1);
   }
 
   showTrackMenu(event: MouseEvent, track: Track): void {

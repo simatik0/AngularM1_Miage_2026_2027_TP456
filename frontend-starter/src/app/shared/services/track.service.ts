@@ -1,7 +1,8 @@
 import { inject, Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Page } from '../models/page.model';
 import { Track, TrackAnalysis, TrackMetadata, Visibility } from '../models/track.model';
+import { ResumableUploadService } from './resumable-upload.service';
 
 export interface Playlist {
   id: string;
@@ -11,14 +12,37 @@ export interface Playlist {
   visibility: 'public' | 'private';
 }
 
+export interface TrackListFilters {
+  q: string;
+  format: string;
+  dateDays: string;
+  sort: string;
+  bpmMin: string;
+  bpmMax: string;
+  key: string;
+  tuning: string;
+  genre: string;
+  level: string;
+  favoritesOnly: boolean;
+}
+
 /** Encapsulates HTTP operations for audio tracks and playlists. */
 @Injectable({ providedIn: 'root' })
 export class TrackService {
   private readonly http = inject(HttpClient);
+  private readonly resumableUploads = inject(ResumableUploadService);
 
-  list(page = 1, limit = 5) {
+  list(page = 1, limit = 5, filters?: TrackListFilters) {
+    let params = new HttpParams().set('page', page).set('limit', limit);
+    if (filters) {
+      const { favoritesOnly, ...values } = filters;
+      for (const [key, value] of Object.entries(values)) {
+        if (value && !(key === 'sort' && value === 'newest')) params = params.set(key, value);
+      }
+      if (favoritesOnly) params = params.set('favoritesOnly', 'true');
+    }
     return this.http.get<Page<Track>>('/api/tracks', {
-      params: { page, limit },
+      params,
     });
   }
 
@@ -31,7 +55,6 @@ export class TrackService {
     visibility: Visibility = 'private',
   ) {
     const body = new FormData();
-    body.append('audio', file);
     if (cover) body.append('cover', cover);
     body.append('title', title);
     body.append('bpm', analysis.bpm === null ? '' : String(analysis.bpm));
@@ -41,10 +64,7 @@ export class TrackService {
     body.append('level', '');
     body.append('waveform', JSON.stringify(analysis.waveform));
     body.append('visibility', visibility);
-    return this.http.post<Track>('/api/tracks', body, {
-      observe: 'events',
-      reportProgress: true,
-    });
+    return this.resumableUploads.upload<Track>(file, 'track', '/api/tracks', body);
   }
 
   audio(id: string) {
