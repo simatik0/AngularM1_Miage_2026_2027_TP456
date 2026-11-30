@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { catchError, finalize, map, Observable, of, Subscription, tap } from 'rxjs';
-import { AuthResponse } from '../models/auth-response.model';
+import { catchError, finalize, map, Observable, of, shareReplay, Subscription, tap } from 'rxjs';
+import { AuthResponse, RegistrationResponse } from '../models/auth-response.model';
 import { User } from '../models/user.model';
 
 function readStoredToken(): string | null {
@@ -28,6 +28,7 @@ export class AuthService {
   readonly avatarUrl = signal<string | null>(null);
   readonly avatarError = signal('');
   private avatarRequest?: Subscription;
+  private refreshRequest?: Observable<string>;
 
   login(email: string, password: string) {
     return this.http
@@ -37,8 +38,45 @@ export class AuthService {
 
   register(name: string, email: string, password: string) {
     return this.http
-      .post<AuthResponse>('/api/auth/register', { name, email, password })
-      .pipe(tap((response) => this.storeAuthentication(response)));
+      .post<RegistrationResponse>('/api/auth/register', { name, email, password })
+      .pipe(tap((response) => {
+        if (response.token && response.user) this.storeAuthentication({
+          token: response.token,
+          user: response.user,
+        });
+      }));
+  }
+
+  refreshAccessToken(): Observable<string> {
+    if (!this.refreshRequest) {
+      this.refreshRequest = this.http.post<AuthResponse>('/api/auth/refresh', {}, { withCredentials: true }).pipe(
+        tap((response) => {
+          sessionStorage.setItem('gpc_token', response.token);
+          this.token.set(response.token);
+          this.currentUser.set(response.user);
+        }),
+        map((response) => response.token),
+        finalize(() => { this.refreshRequest = undefined; }),
+        shareReplay({ bufferSize: 1, refCount: false }),
+      );
+    }
+    return this.refreshRequest;
+  }
+
+  verifyEmail(token: string) {
+    return this.http.post<{ message: string }>('/api/auth/email-confirmation', { token });
+  }
+
+  resendEmailConfirmation(email: string) {
+    return this.http.post<{ message: string }>('/api/auth/email-confirmation/resend', { email });
+  }
+
+  requestPasswordReset(email: string) {
+    return this.http.post<{ message: string }>('/api/auth/password-reset', { email });
+  }
+
+  confirmPasswordReset(token: string, password: string) {
+    return this.http.post<{ message: string }>('/api/auth/password-reset/confirm', { token, password });
   }
 
   profile() {
@@ -141,6 +179,12 @@ export class AuthService {
     return this.http.post<void>('/api/auth/logout', {}).pipe(
       finalize(() => this.clearLocalSession()),
     );
+  }
+
+  deleteAccount(password: string, confirmation: string): Observable<void> {
+    return this.http.delete<void>('/api/users/me', {
+      body: { password, confirmation },
+    }).pipe(tap(() => this.clearLocalSession()));
   }
 
   clearLocalSession(): void {

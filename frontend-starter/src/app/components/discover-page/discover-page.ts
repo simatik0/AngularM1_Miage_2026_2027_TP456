@@ -51,7 +51,12 @@ export class DiscoverPageComponent {
   readonly popular = signal<DiscoverItem[]>([]);
   readonly recent = signal<DiscoverItem[]>([]);
   readonly total = signal(0);
+  readonly popularPage = signal(1);
+  readonly popularPages = signal(1);
+  readonly recentPage = signal(1);
+  readonly recentPages = signal(1);
   readonly loading = signal(true);
+  readonly loadingMore = signal<'popular' | 'recent' | null>(null);
   readonly error = signal('');
   readonly actionError = signal('');
   readonly favoriteBusy = signal<ReadonlySet<string>>(new Set());
@@ -90,6 +95,7 @@ export class DiscoverPageComponent {
       distinctUntilChanged((a, b) => a.q === b.q && a.type === b.type && a.mode === b.mode),
       tap(() => {
         this.loading.set(true);
+        this.loadingMore.set(null);
         this.error.set('');
       }),
       switchMap(({ q, type, mode }) => {
@@ -124,6 +130,10 @@ export class DiscoverPageComponent {
       this.popular.set(result.sections.popular.items);
       this.recent.set(result.sections.recent.items);
       this.total.set(result.sections.recent.total);
+      this.popularPage.set(result.sections.popular.page);
+      this.popularPages.set(result.sections.popular.pages);
+      this.recentPage.set(result.sections.recent.page);
+      this.recentPages.set(result.sections.recent.pages);
     });
   }
 
@@ -151,6 +161,47 @@ export class DiscoverPageComponent {
       this.popular.set(sections.popular.items);
       this.recent.set(sections.recent.items);
       this.total.set(sections.recent.total);
+      this.popularPage.set(sections.popular.page);
+      this.popularPages.set(sections.popular.pages);
+      this.recentPage.set(sections.recent.page);
+      this.recentPages.set(sections.recent.pages);
+    });
+  }
+
+  loadMore(sort: 'popular' | 'recent'): void {
+    if (this.loadingMore()) return;
+    const currentPage = sort === 'popular' ? this.popularPage() : this.recentPage();
+    const lastPage = sort === 'popular' ? this.popularPages() : this.recentPages();
+    if (currentPage >= lastPage) return;
+    const query = this.query().trim();
+    const type = this.type();
+    this.loadingMore.set(sort);
+    this.discover.list({
+      sort,
+      type,
+      q: query,
+      limit: sort === 'popular' ? POPULAR_LIMIT : RECENT_LIMIT,
+      page: currentPage + 1,
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (response) => {
+        if (query !== this.query().trim() || type !== this.type() || sort !== this.loadingMore()) {
+          if (sort === this.loadingMore()) this.loadingMore.set(null);
+          return;
+        }
+        if (sort === 'popular') {
+          this.popular.update((items) => [...items, ...response.items]);
+          this.popularPage.set(response.page);
+        } else {
+          this.recent.update((items) => [...items, ...response.items]);
+          this.recentPage.set(response.page);
+        }
+        this.loadingMore.set(null);
+      },
+      error: (error: unknown) => {
+        console.error(`[DiscoverPage] Chargement des contenus ${sort} impossible`, error);
+        this.error.set('Impossible de charger plus de contenus publics. Réessayez.');
+        this.loadingMore.set(null);
+      },
     });
   }
 
@@ -250,7 +301,8 @@ export class DiscoverPageComponent {
     return item.isOwn ? 'Vous' : item.creator.name;
   }
 
-  favoriteLabel(count: number): string {
+  favoriteLabel(count: number | null): string {
+    if (count === null) return 'Nombre disponible à partir de 5 favoris';
     return `${count} favori${count > 1 ? 's' : ''}`;
   }
 
@@ -270,10 +322,17 @@ export class DiscoverPageComponent {
 
   /** Met à jour l'élément dans les deux sections : il peut apparaître dans chacune. */
   private applyFavorite(target: DiscoverItem, favorite: boolean): void {
-    const update = (items: DiscoverItem[]) => items.map((item) =>
-      item.kind === target.kind && item.id === target.id
-        ? { ...item, isFavorite: favorite, favoriteCount: Math.max(0, item.favoriteCount + (favorite ? 1 : -1)) }
-        : item);
+    const update = (items: DiscoverItem[]) => items.map((item) => {
+      if (item.kind !== target.kind || item.id !== target.id) return item;
+      const count = item.favoriteCount === null
+        ? null
+        : Math.max(0, item.favoriteCount + (favorite ? 1 : -1));
+      return {
+        ...item,
+        isFavorite: favorite,
+        favoriteCount: count !== null && count >= 5 ? count : null,
+      };
+    });
     this.popular.update(update);
     this.recent.update(update);
   }

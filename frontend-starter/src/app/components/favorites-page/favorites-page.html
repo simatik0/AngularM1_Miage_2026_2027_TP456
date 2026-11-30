@@ -11,7 +11,7 @@
           <span aria-hidden="true">▶</span> Tout écouter
         </button>
       }
-      <button type="button" class="refresh-button" (click)="load()" [disabled]="loading()">
+      <button type="button" class="button--refresh" (click)="load()" [disabled]="loading()">
         <span aria-hidden="true">↻</span> Actualiser
       </button>
     </div>
@@ -79,7 +79,7 @@
               [attr.aria-label]="currentTrack()?.id === track.id && isPlaying() ? 'Mettre en pause' : 'Lire ' + track.title">
               {{ currentTrack()?.id === track.id && isPlaying() ? 'II' : '▶' }}
             </button>
-            <button type="button" class="favorite-visibility-button" (click)="toggleVisibility(track)"
+            <button type="button" class="button--ghost favorite-visibility-button" (click)="toggleVisibility(track)"
               [attr.aria-label]="track.favoriteVisibility === 'public' ? 'Rendre ' + track.title + ' privé' : 'Rendre ' + track.title + ' public'">
               {{ track.favoriteVisibility === 'public' ? 'Public · rendre privé' : 'Privé · rendre public' }}
             </button>

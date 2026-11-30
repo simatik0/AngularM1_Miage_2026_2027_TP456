@@ -116,10 +116,11 @@ button, .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.7rem;
-  padding: 0.65rem 0.95rem;
+  min-height: 2.35rem;
+  padding: 0.5rem 0.75rem;
   color: #FFF9EF;
   font: inherit;
+  font-size: 0.8rem;
   font-weight: 750;
   text-decoration: none;
   background: var(--accent);
@@ -141,11 +142,14 @@ button:disabled { opacity: 0.52; cursor: not-allowed; transform: none; box-shado
 .button--primary { color: #FFF9EF; background: var(--accent); }
 .button--ghost {
   color: var(--text);
-  background: var(--surface);
-  border-color: var(--camel);
+  background: transparent;
+  border-color: var(--line);
   box-shadow: none;
 }
-.button--ghost:hover { color: var(--accent); background: var(--surface-soft); box-shadow: none; }
+.button--ghost:hover { color: var(--accent); background: rgb(166 71 34 / 7%); border-color: rgb(166 71 34 / 30%); box-shadow: none; }
+.button--refresh { flex: 0 0 auto; min-height: 2.35rem; padding: 0.5rem 0.75rem; color: var(--muted); font-size: 0.72rem; background: transparent; border-color: var(--line); box-shadow: none; }
+.button--refresh span { margin-right: 0.35rem; font-size: 1.15rem; line-height: 1; }
+.button--refresh:hover { color: var(--accent); background: rgb(166 71 34 / 7%); border-color: rgb(166 71 34 / 30%); box-shadow: none; }
 .button--logout { color: var(--danger); background: var(--surface); border-color: var(--line); box-shadow: none; }
 .button--logout:hover { color: #FFF9EF; background: var(--danger); border-color: var(--danger); }
 .row, .track, .pager { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }

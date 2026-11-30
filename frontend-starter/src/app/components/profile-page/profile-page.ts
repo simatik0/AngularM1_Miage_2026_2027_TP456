@@ -8,12 +8,16 @@ import { SocialService } from '../../shared/services/social.service';
 import { TrackService } from '../../shared/services/track.service';
 import { FavoriteService } from '../../shared/services/favorite.service';
 import { AudioPlaybackService } from '../../shared/services/audio-playback.service';
+import { StudioService } from '../../shared/services/studio.service';
 import { Track } from '../../shared/models/track.model';
+import { StudioProjectSummary } from '../../shared/models/studio.model';
 import { User } from '../../shared/models/user.model';
 
 type ProfileView = User & {
   tracks?: Track[];
   favorites?: Track[];
+  studioProjects?: StudioProjectSummary[];
+  playlists?: Array<{ id: string; name: string; trackIds: string[]; createdAt: string }>;
   followersCount?: number;
   followingCount?: number;
 };
@@ -45,9 +49,13 @@ export class ProfilePageComponent {
   private readonly trackService = inject(TrackService);
   private readonly favoriteService = inject(FavoriteService);
   private readonly playback = inject(AudioPlaybackService);
+  private readonly studioService = inject(StudioService);
   readonly viewedUser = signal<ProfileView | null>(null);
   readonly tracks = signal<Track[]>([]);
   readonly favorites = signal<Track[]>([]);
+  readonly studioProjects = signal<StudioProjectSummary[]>([]);
+  readonly publicPlaylists = signal<NonNullable<ProfileView['playlists']>>([]);
+  readonly activeProfileTab = signal<'tracks' | 'studio' | 'favorites'>('tracks');
   readonly isOwnProfile = signal(true);
   readonly avatarPreviewOpen = signal(false);
   readonly avatarMenuOpen = signal(false);
@@ -71,6 +79,9 @@ export class ProfilePageComponent {
   readonly socialModalOpen = signal<'followers' | 'following' | null>(null);
   readonly socialModalUsers = signal<User[]>([]);
   readonly socialModalLoading = signal(false);
+  readonly accountDeleteConfirmationOpen = signal(false);
+  readonly accountDeleting = signal(false);
+  readonly accountDeleteError = signal('');
   readonly socialModalAvatars = signal<Record<string, string>>({});
   readonly unfollowConfirmation = signal<User | null>(null);
   readonly relationPending = signal<string | null>(null);
@@ -83,8 +94,13 @@ export class ProfilePageComponent {
     bio: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(500)] }),
     profileVisibility: new FormControl<'public' | 'private'>('private', { nonNullable: true }),
   });
+  readonly accountDeleteForm = new FormGroup({
+    password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    confirmation: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+  });
   private profileRequest?: Subscription;
   private favoriteRequest?: Subscription;
+  private studioProjectsRequest?: Subscription;
   private avatarRequest?: Subscription;
   private accountProfileRequest?: Subscription;
 
@@ -118,6 +134,7 @@ export class ProfilePageComponent {
   loadPublicProfile(userId: string): void {
     this.profileRequest?.unsubscribe();
     this.favoriteRequest?.unsubscribe();
+    this.studioProjectsRequest?.unsubscribe();
     this.avatarRequest?.unsubscribe();
     const previousAvatarUrl = this.publicAvatarUrl();
     if (previousAvatarUrl) URL.revokeObjectURL(previousAvatarUrl);
@@ -126,12 +143,29 @@ export class ProfilePageComponent {
     this.viewedUser.set(null);
     this.tracks.set([]);
     this.favorites.set([]);
+    this.studioProjects.set([]);
+    this.publicPlaylists.set([]);
     this.publicAvatarUrl.set(null);
     this.profileRequest = this.social.publicProfile(userId).subscribe({
       next: (user) => {
         this.viewedUser.set(user);
         this.tracks.set(user.tracks || []);
         this.favorites.set(user.favorites || []);
+        this.publicPlaylists.set(user.playlists || []);
+        if (this.isOwnProfile()) {
+          this.studioProjectsRequest = this.studioService.listProjects().subscribe({
+            next: (projects) => this.studioProjects.set(
+              projects.filter((project) => project.visibility === 'public'),
+            ),
+            error: (error: unknown) => {
+              console.error('[ProfilePage] Chargement des projets Studio impossible', error);
+              this.error.set('Impossible de charger vos projets Studio.');
+            },
+          });
+        } else {
+          this.studioProjects.set(user.studioProjects || []);
+        }
+        this.activeProfileTab.set('tracks');
         this.trackActionSuccess.set('');
         this.favoriteRequest = this.favoriteService.listIds().subscribe({
           error: (error: unknown) => {
@@ -157,6 +191,8 @@ export class ProfilePageComponent {
         this.viewedUser.set(null);
         this.tracks.set([]);
         this.favorites.set([]);
+        this.studioProjects.set([]);
+        this.publicPlaylists.set([]);
         this.error.set(
           error instanceof HttpErrorResponse && error.status === 404
             ? 'Utilisateur introuvable'
@@ -431,6 +467,17 @@ export class ProfilePageComponent {
     this.settingsOpen.set(false);
   }
 
+  beginAccountDeletion(): void {
+    this.accountDeleteError.set('');
+    this.accountDeleteConfirmationOpen.set(true);
+  }
+
+  cancelAccountDeletion(): void {
+    this.accountDeleteConfirmationOpen.set(false);
+    this.accountDeleteError.set('');
+    this.accountDeleteForm.reset();
+  }
+
   unblock(userId: string): void {
     this.social.unblockUser(userId).subscribe({
       next: () => this.blockedUsers.update((users) => users.filter((user) => user.id !== userId)),
@@ -442,6 +489,38 @@ export class ProfilePageComponent {
       complete: () => void this.router.navigateByUrl('/login'),
       error: () => void this.router.navigateByUrl('/login'),
     });
+  }
+
+  deleteAccount(): void {
+    if (this.accountDeleteForm.invalid || this.accountDeleteForm.controls.confirmation.value !== 'SUPPRIMER') {
+      this.accountDeleteError.set('Saisissez le mot de passe et le mot SUPPRIMER pour continuer.');
+      return;
+    }
+
+    this.accountDeleteError.set('');
+    this.accountDeleting.set(true);
+    this.auth.deleteAccount(
+      this.accountDeleteForm.controls.password.value,
+      this.accountDeleteForm.controls.confirmation.value,
+    ).pipe(finalize(() => this.accountDeleting.set(false))).subscribe({
+      next: () => void this.router.navigate(['/login'], { replaceUrl: true }),
+      error: (error: unknown) => {
+        console.error('[ProfilePage] Échec de la suppression du compte', error);
+        this.accountDeleteError.set(this.accountDeletionErrorMessage(error));
+      },
+    });
+  }
+
+  private accountDeletionErrorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse && error.status === 0) {
+      return 'Le serveur est injoignable. Vérifiez votre connexion puis réessayez.';
+    }
+    if (
+      error instanceof HttpErrorResponse &&
+      error.error && typeof error.error === 'object' &&
+      'message' in error.error && typeof error.error.message === 'string'
+    ) return error.error.message;
+    return 'Impossible de supprimer le compte. Réessayez.';
   }
 
   save(): void {

@@ -11,6 +11,7 @@ describe('AddTrackDialogComponent', () => {
   let picks: StudioSourcePick[];
 
   beforeEach(() => {
+    sessionStorage.clear();
     // jsdom ne fournit pas showModal/close pour <dialog>.
     HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
     HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
@@ -52,6 +53,13 @@ describe('AddTrackDialogComponent', () => {
     const file = new File(['mp3'], 'ma voix.mp3', { type: 'audio/mpeg' });
     component.onFileSelected({ target: { files: [file] } } as unknown as Event);
     component.importFile();
+    const init = http.expectOne('/api/uploads/resumable');
+    init.flush({
+      uploadId: 'upload-1', chunkSize: 5 * 1024 * 1024, totalChunks: 1, uploadedChunks: [],
+      target: 'studio', originalName: file.name, mimeType: file.type, size: file.size,
+    });
+    http.expectOne('/api/uploads/resumable/upload-1/0')
+      .flush({ uploadId: 'upload-1', chunkSize: 5 * 1024 * 1024, totalChunks: 1, uploadedChunks: [0] });
     http.expectOne('/api/studio/uploads').flush({ id: 'u1', name: 'ma voix' });
     expect(picks).toEqual([{ source: 'upload', uploadId: 'u1', name: 'ma voix' }]);
   });

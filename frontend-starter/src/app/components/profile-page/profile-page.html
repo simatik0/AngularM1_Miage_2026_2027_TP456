@@ -79,98 +79,154 @@
     </header>
 
     @if (isOwnProfile() || user.profileVisibility === 'public' || user.followStatus === 'accepted') {
-      <div class="profile-tabs">
-        <span aria-current="page">♫ Morceaux partagés</span>
+      <div class="profile-tabs" role="tablist" aria-label="Contenus du profil"
+        [class.is-studio]="activeProfileTab() === 'studio'"
+        [class.is-favorites]="activeProfileTab() === 'favorites'">
+        <button id="profile-tab-tracks" type="button" role="tab" aria-controls="profile-panel-tracks"
+          [attr.aria-selected]="activeProfileTab() === 'tracks'"
+          [class.is-active]="activeProfileTab() === 'tracks'"
+          (click)="activeProfileTab.set('tracks')">♫ Morceaux</button>
+        <button id="profile-tab-studio" type="button" role="tab" aria-controls="profile-panel-studio"
+          [attr.aria-selected]="activeProfileTab() === 'studio'"
+          [class.is-active]="activeProfileTab() === 'studio'"
+          (click)="activeProfileTab.set('studio')">♫ Studio</button>
+        <button id="profile-tab-favorites" type="button" role="tab" aria-controls="profile-panel-favorites"
+          [attr.aria-selected]="activeProfileTab() === 'favorites'"
+          [class.is-active]="activeProfileTab() === 'favorites'"
+          (click)="activeProfileTab.set('favorites')">♥ Favoris</button>
       </div>
-      @if (tracks().length) {
-        <div class="track-grid">
-          @for (track of tracks(); track track.id) {
-            <article class="track-grid-item" [attr.aria-label]="track.title">
-              <div class="track-grid-art">
-                <div class="vinyl-cover" aria-hidden="true">
-                  <span>{{ track.title.charAt(0).toUpperCase() }}</span>
-                </div>
-                <div class="track-grid-overlay">
-                  <strong>{{ track.title }}</strong>
-                  <small>{{ track.genre || 'Musique' }}</small>
-                </div>
-              </div>
-              <div class="profile-track-info">
-                <strong>{{ track.title }}</strong>
-                <small>{{ track.genre || 'Musique' }} · {{ track.isOwnedByViewer ? 'Votre morceau' : 'Morceau partagé' }}</small>
-              </div>
-              <div class="profile-track-actions">
-                <button type="button" class="track-action-play" (click)="playTrack(track)"
-                  [disabled]="audioLoading() && currentTrack()?.id === track.id"
-                  [attr.aria-label]="currentTrack()?.id === track.id && isPlaying() ? 'Mettre en pause' : 'Lire ' + track.title">
-                  {{ currentTrack()?.id === track.id && isPlaying() ? 'Ⅱ Pause' : '▶ Écouter' }}
-                </button>
-                <button type="button" class="track-action-favorite" (click)="toggleFavorite(track)"
-                  [disabled]="trackActionPending() !== null"
-                  [attr.aria-pressed]="favoriteIds().includes(track.id)">
-                  {{ favoriteIds().includes(track.id) ? '♥ Favori' : '♡ Favori' }}
-                </button>
-                @if (!track.isOwnedByViewer && !track.inLibrary) {
-                  <button type="button" class="track-action-library" (click)="addToLibrary(track)"
-                    [disabled]="trackActionPending() !== null">
-                    ＋ Bibliothèque
-                  </button>
-                } @else if (!track.isOwnedByViewer) {
-                  <span class="track-in-library">Dans ma bibliothèque</span>
+      @if (activeProfileTab() === 'tracks') {
+        <section id="profile-panel-tracks" class="profile-tab-panel" role="tabpanel"
+          aria-labelledby="profile-tab-tracks">
+          @if (tracks().length) {
+            <div class="track-grid">
+              @for (track of tracks(); track track.id) {
+                <article class="track-grid-item" [attr.aria-label]="track.title">
+                  <div class="track-grid-art">
+                    <div class="vinyl-cover" aria-hidden="true">
+                      <span>{{ track.title.charAt(0).toUpperCase() }}</span>
+                    </div>
+                    <div class="track-grid-overlay">
+                      <strong>{{ track.title }}</strong>
+                      <small>{{ track.genre || 'Musique' }}</small>
+                    </div>
+                  </div>
+                  <div class="profile-track-info">
+                    <strong>{{ track.title }}</strong>
+                    <small>{{ track.genre || 'Musique' }} · {{ track.isOwnedByViewer ? 'Votre morceau' : 'Morceau partagé' }}</small>
+                  </div>
+                  <div class="profile-track-actions">
+                    <button type="button" class="track-action-play" (click)="playTrack(track)"
+                      [disabled]="audioLoading() && currentTrack()?.id === track.id"
+                      [attr.aria-label]="currentTrack()?.id === track.id && isPlaying() ? 'Mettre en pause' : 'Lire ' + track.title">
+                      {{ currentTrack()?.id === track.id && isPlaying() ? 'Ⅱ Pause' : '▶ Écouter' }}
+                    </button>
+                    <button type="button" class="track-action-favorite" (click)="toggleFavorite(track)"
+                      [disabled]="trackActionPending() !== null"
+                      [attr.aria-pressed]="favoriteIds().includes(track.id)">
+                      {{ favoriteIds().includes(track.id) ? '♥ Favori' : '♡ Favori' }}
+                    </button>
+                    @if (!track.isOwnedByViewer && !track.inLibrary) {
+                      <button type="button" class="track-action-library" (click)="addToLibrary(track)"
+                        [disabled]="trackActionPending() !== null">
+                        ＋ Bibliothèque
+                      </button>
+                    } @else if (!track.isOwnedByViewer) {
+                      <span class="track-in-library">Dans ma bibliothèque</span>
+                    }
+                  </div>
+                </article>
+              }
+            </div>
+          } @else {
+            <p class="profile-empty">Aucun morceau n’est partagé avec vous pour le moment.</p>
+          }
+          @if (publicPlaylists().length) {
+            <section class="public-playlists" aria-labelledby="public-playlists-title">
+              <h2 id="public-playlists-title">Collections publiques</h2>
+              <div class="public-playlist-grid">
+                @for (playlist of publicPlaylists(); track playlist.id) {
+                  <article class="public-playlist-card">
+                    <span aria-hidden="true">♫</span>
+                    <div>
+                      <h3>{{ playlist.name }}</h3>
+                      <p>{{ playlist.trackIds.length }} morceaux accessibles</p>
+                    </div>
+                  </article>
                 }
               </div>
-            </article>
+            </section>
           }
-        </div>
-      } @else {
-        <p class="profile-empty">Aucun morceau n’est partagé avec vous pour le moment.</p>
-      }
-
-      <div class="profile-tabs profile-tabs--favorites">
-        <span aria-current="page">♥ Favoris publics</span>
-      </div>
-      @if (favorites().length) {
-        <div class="track-grid">
-          @for (track of favorites(); track track.id) {
-            <article class="track-grid-item" [attr.aria-label]="'Favori : ' + track.title">
-              <div class="track-grid-art">
-                <div class="vinyl-cover vinyl-cover--favorite" aria-hidden="true">
-                  <span>♥</span>
-                </div>
-                <div class="track-grid-overlay">
-                  <strong>{{ track.title }}</strong>
-                  <small>{{ track.genre || 'Favori public' }}</small>
-                </div>
-              </div>
-              <div class="profile-track-info">
-                <strong>{{ track.title }}</strong>
-                <small>{{ track.genre || 'Favori public' }} · {{ track.isOwnedByViewer ? 'Votre morceau' : 'Morceau partagé' }}</small>
-              </div>
-              <div class="profile-track-actions">
-                <button type="button" class="track-action-play" (click)="playTrack(track)"
-                  [disabled]="audioLoading() && currentTrack()?.id === track.id"
-                  [attr.aria-label]="currentTrack()?.id === track.id && isPlaying() ? 'Mettre en pause' : 'Lire ' + track.title">
-                  {{ currentTrack()?.id === track.id && isPlaying() ? 'Ⅱ Pause' : '▶ Écouter' }}
-                </button>
-                <button type="button" class="track-action-favorite" (click)="toggleFavorite(track)"
-                  [disabled]="trackActionPending() !== null"
-                  [attr.aria-pressed]="favoriteIds().includes(track.id)">
-                  {{ favoriteIds().includes(track.id) ? '♥ Favori' : '♡ Favori' }}
-                </button>
-                @if (!track.isOwnedByViewer && !track.inLibrary) {
-                  <button type="button" class="track-action-library" (click)="addToLibrary(track)"
-                    [disabled]="trackActionPending() !== null">
-                    ＋ Bibliothèque
-                  </button>
-                } @else if (!track.isOwnedByViewer) {
-                  <span class="track-in-library">Dans ma bibliothèque</span>
-                }
-              </div>
-            </article>
+        </section>
+      } @else if (activeProfileTab() === 'studio') {
+        <section id="profile-panel-studio" class="profile-tab-panel" role="tabpanel"
+          aria-labelledby="profile-tab-studio">
+          @if (studioProjects().length) {
+            <div class="studio-project-grid">
+              @for (project of studioProjects(); track project.id) {
+                <article class="studio-project-card">
+                  <div class="studio-project-art" aria-hidden="true">
+                    <span>♫</span>
+                    <small>STUDIO</small>
+                  </div>
+                  <div class="studio-project-info">
+                    <strong>{{ project.name }}</strong>
+                    <small>{{ project.trackCount }} piste{{ project.trackCount === 1 ? '' : 's' }}</small>
+                  </div>
+                </article>
+              }
+            </div>
+          } @else {
+            <p class="profile-empty">Aucune création Studio publique.</p>
           }
-        </div>
+        </section>
       } @else {
-        <p class="profile-empty">Aucun favori public.</p>
+        <section id="profile-panel-favorites" class="profile-tab-panel" role="tabpanel"
+          aria-labelledby="profile-tab-favorites">
+          @if (favorites().length) {
+            <div class="track-grid">
+              @for (track of favorites(); track track.id) {
+                <article class="track-grid-item" [attr.aria-label]="'Favori : ' + track.title">
+                  <div class="track-grid-art">
+                    <div class="vinyl-cover vinyl-cover--favorite" aria-hidden="true">
+                      <span>♥</span>
+                    </div>
+                    <div class="track-grid-overlay">
+                      <strong>{{ track.title }}</strong>
+                      <small>{{ track.genre || 'Favori public' }}</small>
+                    </div>
+                  </div>
+                  <div class="profile-track-info">
+                    <strong>{{ track.title }}</strong>
+                    <small>{{ track.genre || 'Favori public' }} · {{ track.isOwnedByViewer ? 'Votre morceau' : 'Morceau partagé' }}</small>
+                  </div>
+                  <div class="profile-track-actions">
+                    <button type="button" class="track-action-play" (click)="playTrack(track)"
+                      [disabled]="audioLoading() && currentTrack()?.id === track.id"
+                      [attr.aria-label]="currentTrack()?.id === track.id && isPlaying() ? 'Mettre en pause' : 'Lire ' + track.title">
+                      {{ currentTrack()?.id === track.id && isPlaying() ? 'Ⅱ Pause' : '▶ Écouter' }}
+                    </button>
+                    <button type="button" class="track-action-favorite" (click)="toggleFavorite(track)"
+                      [disabled]="trackActionPending() !== null"
+                      [attr.aria-pressed]="favoriteIds().includes(track.id)">
+                      {{ favoriteIds().includes(track.id) ? '♥ Favori' : '♡ Favori' }}
+                    </button>
+                    @if (!track.isOwnedByViewer && !track.inLibrary) {
+                      <button type="button" class="track-action-library" (click)="addToLibrary(track)"
+                        [disabled]="trackActionPending() !== null">
+                        ＋ Bibliothèque
+                      </button>
+                    } @else if (!track.isOwnedByViewer) {
+                      <span class="track-in-library">Dans ma bibliothèque</span>
+                    }
+                  </div>
+                </article>
+              }
+            </div>
+          } @else {
+            <p class="profile-empty">Aucun favori public.</p>
+          }
+        </section>
       }
       @if (audioError()) { <p class="error" role="alert">{{ audioError() }}</p> }
       @if (trackActionSuccess()) { <p class="success" role="status">{{ trackActionSuccess() }}</p> }
@@ -299,6 +355,33 @@
           </div>
         } @empty {
           <p>Personne n’est bloqué.</p>
+        }
+      </section>
+
+      <section class="account-delete-section">
+        <h3>Suppression définitive du compte</h3>
+        <p>Cette action supprimera votre profil, vos morceaux, vos projets Studio et vos données sociales.</p>
+        @if (!accountDeleteConfirmationOpen()) {
+          <button class="button--logout" type="button" (click)="beginAccountDeletion()">
+            Supprimer mon compte
+          </button>
+        } @else {
+          <form [formGroup]="accountDeleteForm" (ngSubmit)="deleteAccount()">
+            <label for="delete-account-password">Mot de passe actuel</label>
+            <input id="delete-account-password" type="password" formControlName="password" autocomplete="current-password" />
+            <label for="delete-account-confirmation">Saisissez SUPPRIMER pour confirmer</label>
+            <input id="delete-account-confirmation" formControlName="confirmation" autocomplete="off" />
+            @if (accountDeleteError()) {
+              <p class="error" role="alert">{{ accountDeleteError() }}</p>
+            }
+            <div class="account-delete-actions">
+              <button class="button--logout" type="submit"
+                [disabled]="accountDeleting() || accountDeleteForm.invalid || accountDeleteForm.controls.confirmation.value !== 'SUPPRIMER'">
+                {{ accountDeleting() ? 'Suppression...' : 'Confirmer la suppression' }}
+              </button>
+              <button type="button" class="button--ghost" (click)="cancelAccountDeletion()" [disabled]="accountDeleting()">Annuler</button>
+            </div>
+          </form>
         }
       </section>
 

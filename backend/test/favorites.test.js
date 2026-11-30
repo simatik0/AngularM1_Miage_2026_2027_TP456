@@ -55,6 +55,7 @@ test("PUT /api/favorites/:trackId/visibility ne modifie que le favori du propri√
   const trackId = new mongoose.Types.ObjectId();
   const originalFindOneAndUpdate = Favorite.findOneAndUpdate;
   const originalRevokedExists = RevokedToken.exists;
+  const originalTrackFindById = Track.findById;
   RevokedToken.exists = async () => null;
   Favorite.findOneAndUpdate = async (filter, update, options) => {
     assert.deepEqual(filter, { userId: String(userId), trackId: String(trackId) });
@@ -63,6 +64,7 @@ test("PUT /api/favorites/:trackId/visibility ne modifie que le favori du propri√
     assert.equal(options.runValidators, true);
     return { toPublic: () => ({ visibility: "public" }) };
   };
+  Track.findById = () => ({ select: async () => null });
   const secretToken = createToken(userId);
 
   try {
@@ -88,6 +90,7 @@ test("PUT /api/favorites/:trackId/visibility ne modifie que le favori du propri√
     assert.equal(invalidResponse.status, 400);
   } finally {
     Favorite.findOneAndUpdate = originalFindOneAndUpdate;
+    Track.findById = originalTrackFindById;
     RevokedToken.exists = originalRevokedExists;
   }
 });

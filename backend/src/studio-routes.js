@@ -7,6 +7,7 @@ import { StudioProject, MAX_STUDIO_TRACKS } from "./models/StudioProject.js";
 import { StudioUpload } from "./models/StudioUpload.js";
 import { StudioFavorite } from "./models/StudioFavorite.js";
 import { getAudioBucket, storeAudioFile } from "./audio-storage.js";
+import { scanAudioFile } from "./clamav-service.js";
 
 /*
  * Routes du studio multipiste.
@@ -195,8 +196,9 @@ function uploadIdsOf(tracks) {
  * @param app application Express
  * @param options.auth middleware JWT de l'application
  * @param options.storage stockage disque temporaire de Multer
+ * @param options.resumableUploads service de sessions d'import reprenables
  */
-export function registerStudioRoutes(app, { auth, storage }) {
+export function registerStudioRoutes(app, { auth, storage, resumableUploads }) {
   const uploadMp3 = multer({
     storage,
     limits: { fileSize: MAX_FILE_SIZE },
@@ -314,11 +316,16 @@ export function registerStudioRoutes(app, { auth, storage }) {
 
   /** Importe un MP3 depuis l'ordinateur, réservé à l'utilisateur qui l'envoie. */
   app.post("/api/studio/uploads", auth, uploadMp3.single("audio"), async (req, res, next) => {
+    const resumableUploadId = req.body?.uploadId || null;
     try {
+      if (!req.file && resumableUploadId) {
+        req.file = await resumableUploads.assemble(req.auth.sub, resumableUploadId, "studio");
+      }
       if (!req.file) {
         console.warn(`[studio] Import sans fichier par ${req.auth.sub}`);
         return res.status(400).json({ message: "Fichier MP3 requis" });
       }
+      await scanAudioFile(req.file.path);
       const audioFileId = await storeAudioFile(req.file, req.auth.sub);
       const baseName = path.basename(req.file.originalname, path.extname(req.file.originalname)).trim();
       try {
@@ -331,6 +338,13 @@ export function registerStudioRoutes(app, { auth, storage }) {
           size: req.file.size,
         });
         console.log(`[studio] Import MP3 enregistré : ${upload.id} par ${req.auth.sub}`);
+        if (resumableUploadId) {
+          try {
+            await resumableUploads.remove(req.auth.sub, resumableUploadId);
+          } catch (cleanupError) {
+            console.error(`[studio] Session d'import terminée mais non nettoyée : ${resumableUploadId}`, cleanupError);
+          }
+        }
         return res.status(201).json(upload.toPublic());
       } catch (error) {
         try {
@@ -349,6 +363,13 @@ export function registerStudioRoutes(app, { auth, storage }) {
           if (cleanupError?.code !== "ENOENT") {
             console.error(`[studio] Fichier temporaire conservé : ${req.file.path}`, cleanupError);
           }
+        }
+      }
+      if (resumableUploadId && error?.status === 422) {
+        try {
+          await resumableUploads.remove(req.auth.sub, resumableUploadId);
+        } catch (cleanupError) {
+          console.error(`[studio] Session infectée non nettoyée : ${resumableUploadId}`, cleanupError);
         }
       }
       return next(error);

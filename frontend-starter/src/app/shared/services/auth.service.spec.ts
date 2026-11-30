@@ -91,10 +91,27 @@ describe('Authentification (API simulée)', () => {
     expect(navigateByUrl).not.toHaveBeenCalled();
   });
 
-  it('efface la session et redirige après un 401 sur le profil', () => {
+  it('renouvelle une session expirée et rejoue la requête', () => {
+    login();
+    const result = vi.fn();
+    auth.profile().subscribe(result);
+    http.expectOne('/api/users/me').flush({}, { status: 401, statusText: 'Unauthorized' });
+    const refresh = http.expectOne('/api/auth/refresh');
+    expect(refresh.request.withCredentials).toBe(true);
+    refresh.flush({ token: 'refreshed-token', user });
+    const retried = http.expectOne('/api/users/me');
+    expect(retried.request.headers.get('Authorization')).toBe('Bearer refreshed-token');
+    retried.flush(user);
+    expect(result).toHaveBeenCalledWith(user);
+    expect(auth.token()).toBe('refreshed-token');
+    expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('efface la session et redirige si le renouvellement échoue', () => {
     login();
     auth.profile().subscribe({ error: () => undefined });
     http.expectOne('/api/users/me').flush({}, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne('/api/auth/refresh').flush({}, { status: 401, statusText: 'Unauthorized' });
     expect(auth.currentUser()).toBeNull();
     expect(sessionStorage.getItem('gpc_token')).toBeNull();
     expect(localStorage.getItem('gpc_token')).toBeNull();
@@ -111,6 +128,21 @@ describe('Authentification (API simulée)', () => {
     expect(auth.token()).toBeNull();
     expect(sessionStorage.getItem('gpc_token')).toBeNull();
     expect(localStorage.getItem('gpc_token')).toBeNull();
+  });
+
+  it('supprime le compte avec le corps attendu et efface la session locale', () => {
+    login();
+    auth.deleteAccount('current-password', 'SUPPRIMER').subscribe();
+    const request = http.expectOne('/api/users/me');
+    expect(request.request.method).toBe('DELETE');
+    expect(request.request.body).toEqual({
+      password: 'current-password',
+      confirmation: 'SUPPRIMER',
+    });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    expect(auth.currentUser()).toBeNull();
+    expect(auth.token()).toBeNull();
+    expect(sessionStorage.getItem('gpc_token')).toBeNull();
   });
 
   it('restaure le profil depuis le jeton stocké au démarrage', () => {

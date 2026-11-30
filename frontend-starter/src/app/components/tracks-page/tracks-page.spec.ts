@@ -27,6 +27,7 @@ describe('Bibliothèque (API simulée)', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     createObjectURL.mockReset().mockReturnValue('blob:audio-1');
     revokeObjectURL.mockReset();
     // jsdom ne fournit pas ces deux méthodes du navigateur.
@@ -70,6 +71,7 @@ describe('Bibliothèque (API simulée)', () => {
     http.verify();
     vi.unstubAllGlobals();
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   function list(page = 1, pages = 1, items: Track[] = [track]): void {
@@ -77,6 +79,25 @@ describe('Bibliothèque (API simulée)', () => {
     expect(request.request.method).toBe('GET');
     request.flush({ items, page, limit: 5, total: items.length, pages });
     fixture.detectChanges();
+  }
+
+  function completeTrackUpload(file: File, uploadId = 'upload-1') {
+    const init = http.expectOne('/api/uploads/resumable');
+    expect(init.request.method).toBe('POST');
+    expect(init.request.body).toEqual({
+      target: 'track', originalName: file.name, mimeType: file.type, size: file.size,
+    });
+    const state = {
+      uploadId, chunkSize: 5 * 1024 * 1024, totalChunks: 1, uploadedChunks: [],
+      target: 'track', originalName: file.name, mimeType: file.type, size: file.size,
+    };
+    init.flush(state);
+    const chunk = http.expectOne(`/api/uploads/resumable/${uploadId}/0`);
+    expect(chunk.request.method).toBe('PUT');
+    expect(chunk.request.body).toBeInstanceOf(Blob);
+    expect(chunk.request.headers.get('Content-Type')).toBe('application/octet-stream');
+    chunk.flush({ ...state, uploadedChunks: [0] });
+    return http.expectOne('/api/tracks');
   }
 
   it('affiche le statut privé par défaut et publie un morceau', () => {
@@ -148,23 +169,25 @@ describe('Bibliothèque (API simulée)', () => {
     expect(component.page()).toBe(2);
   });
 
-  it('filtre et trie les pistes selon le format et le BPM affiché', () => {
+  it('envoie les filtres à l’API avant de paginer les résultats', () => {
     const wavTrack: Track = {
       ...track, id: 'track-2', title: 'Jazz', mimeType: 'audio/x-wav',
       bpm: 90, createdAt: '2026-10-08T08:00:00Z',
     };
     list(1, 1, [track, wavTrack]);
-    component.formatFilter.set('WAV');
-    component.sortOrder.set('bpm');
+    component.setFormatFilter({ target: { value: 'WAV' } } as unknown as Event);
+    const formatRequest = http.expectOne(request =>
+      request.url === '/api/tracks' && request.params.get('format') === 'WAV',
+    );
+    formatRequest.flush({ items: [wavTrack], page: 1, limit: 5, total: 1, pages: 1 });
     expect(component.visibleTracks().map((item) => item.id)).toEqual(['track-2']);
-    component.formatFilter.set('');
-    component.bpmMinFilter.set('100');
-    component.keyFilter.set('la mineur');
-    expect(component.visibleTracks().map((item) => item.id)).toEqual(['track-1']);
-    component.bpmMinFilter.set('');
-    component.keyFilter.set('');
-    expect(component.visibleTracks().map((item) => item.bpm)).toEqual([90, 120]);
-    expect(fixture.nativeElement.textContent).toContain('120');
+    expect(component.total()).toBe(1);
+
+    component.setSortOrder({ target: { value: 'bpm' } } as unknown as Event);
+    const sortRequest = http.expectOne(request =>
+      request.url === '/api/tracks' && request.params.get('sort') === 'bpm',
+    );
+    sortRequest.flush({ items: [wavTrack], page: 1, limit: 5, total: 1, pages: 1 });
   });
 
   it('enregistre manuellement le BPM et les informations musicales', () => {
@@ -237,20 +260,38 @@ describe('Bibliothèque (API simulée)', () => {
     http.expectNone(request => request.url.endsWith('/audio'));
   });
 
-  it('recherche les pistes affichées et filtre les favoris', () => {
+  it('recherche dans toute la collection avec debounce et filtre les favoris côté serveur', () => {
     list(1, 1, [track, { ...track, id: 'track-2', title: 'Jazz', originalName: 'jazz.wav' }]);
+    vi.useFakeTimers();
     component.setSearchQuery({ target: { value: 'jazz' } } as unknown as Event);
+    vi.advanceTimersByTime(250);
+    const searchRequest = http.expectOne(request =>
+      request.url === '/api/tracks' && request.params.get('q') === 'jazz',
+    );
+    searchRequest.flush({
+      items: [{ ...track, id: 'track-2', title: 'Jazz', originalName: 'jazz.wav' }],
+      page: 1, limit: 5, total: 1, pages: 1,
+    });
+    vi.useRealTimers();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Jazz');
     expect(fixture.nativeElement.textContent).not.toContain('blues.mp3');
 
-    component.setSearchQuery({ target: { value: '' } } as unknown as Event);
-    component.toggleFavorite('track-1');
-    http.expectOne('/api/favorites/track-1').flush({ id: 'fav-1', trackId: 'track-1', userId: 'user-1', createdAt: '' });
+    component.toggleFavorite('track-2');
+    http.expectOne('/api/favorites/track-2').flush({ id: 'fav-1', trackId: 'track-2', userId: 'user-1', createdAt: '' });
     component.toggleFavoritesFilter();
+    const favoritesRequest = http.expectOne(request =>
+      request.url === '/api/tracks' &&
+      request.params.get('q') === 'jazz' &&
+      request.params.get('favoritesOnly') === 'true',
+    );
+    favoritesRequest.flush({
+      items: [{ ...track, id: 'track-2', title: 'Jazz', originalName: 'jazz.wav' }],
+      page: 1, limit: 5, total: 1, pages: 1,
+    });
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Blues');
-    expect(fixture.nativeElement.textContent).not.toContain('Jazz');
+    expect(fixture.nativeElement.textContent).toContain('Jazz');
+    expect(fixture.nativeElement.textContent).not.toContain('blues.mp3');
   });
 
   it('présente les filtres dans un menu discret à côté de la recherche', () => {
@@ -458,12 +499,12 @@ describe('Bibliothèque (API simulée)', () => {
     expect(component.title.disabled).toBe(true);
     await vi.waitFor(() => expect(component.analysisStatus()).toContain('envoi'));
     await component.upload();
-    const request = http.expectOne('/api/tracks');
+    const request = completeTrackUpload(component.file()!);
     const body = request.request.body as FormData;
     const keys: string[] = [];
     body.forEach((_value, key) => keys.push(key));
-    expect(keys).toEqual(['audio', 'title', 'bpm', 'key', 'tuning', 'genre', 'level', 'waveform', 'visibility']);
-    expect(body.get('audio')).toBeInstanceOf(File);
+    expect(keys).toEqual(['title', 'bpm', 'key', 'tuning', 'genre', 'level', 'waveform', 'visibility', 'uploadId']);
+    expect(body.get('uploadId')).toBe('upload-1');
     expect(body.get('title')).toBe('Mon blues');
     expect(body.get('bpm')).toBe('110');
     expect(body.get('key')).toBe('Mi mineur');
@@ -471,11 +512,10 @@ describe('Bibliothèque (API simulée)', () => {
     expect(JSON.parse(String(body.get('waveform')))).toHaveLength(128);
     expect(request.request.headers.has('Content-Type')).toBe(false);
     expect(request.request.reportProgress).toBe(true);
-    request.event({ type: HttpEventType.UploadProgress, loaded: 50, total: 100 });
     fixture.detectChanges();
-    expect(component.uploadProgress()).toBe(50);
-    expect(fixture.nativeElement.querySelector('[role="progressbar"]').getAttribute('aria-valuenow')).toBe('50');
-    expect(fixture.nativeElement.querySelector('[role="progressbar"] span').style.width).toBe('50%');
+    expect(component.uploadProgress()).toBe(100);
+    expect(fixture.nativeElement.querySelector('[role="progressbar"]').getAttribute('aria-valuenow')).toBe('100');
+    expect(fixture.nativeElement.querySelector('[role="progressbar"] span').style.width).toBe('100%');
     request.flush({ ...track, title: 'Mon blues' });
     list();
     expect(component.page()).toBe(1);
@@ -502,7 +542,7 @@ describe('Bibliothèque (API simulée)', () => {
     expect(preview.getAttribute('src')).toBe('blob:audio-1');
 
     await component.upload();
-    const request = http.expectOne('/api/tracks');
+    const request = completeTrackUpload(component.file()!);
     const body = request.request.body as FormData;
     expect((body.get('cover') as File).name).toBe('pochette.png');
     request.flush({ ...track, hasCover: true });
@@ -566,7 +606,7 @@ describe('Bibliothèque (API simulée)', () => {
     component.title.setValue('   ');
     component.upload();
     await vi.waitFor(() => expect(component.analysisStatus()).toContain('envoi'));
-    const request = http.expectOne('/api/tracks');
+    const request = completeTrackUpload(component.file()!);
     expect(request.request.body.get('title')).toBe('blues.mp3');
     request.flush({ message: 'Format audio non accepté' }, { status: 400, statusText: 'Bad Request' });
     fixture.detectChanges();
@@ -575,6 +615,12 @@ describe('Bibliothèque (API simulée)', () => {
     expect(component.uploading()).toBe(false);
     component.upload();
     await vi.waitFor(() => expect(component.analysisStatus()).toContain('envoi'));
+    const resumedState = http.expectOne('/api/uploads/resumable/upload-1');
+    expect(resumedState.request.method).toBe('GET');
+    resumedState.flush({
+      uploadId: 'upload-1', chunkSize: 5 * 1024 * 1024, totalChunks: 1, uploadedChunks: [0],
+      target: 'track', originalName: 'blues.mp3', mimeType: 'audio/mpeg', size: component.file()!.size,
+    });
     http.expectOne('/api/tracks').flush({ message: 'File too large' }, { status: 400, statusText: 'Bad Request' });
     expect(component.uploadError()).toContain('25 Mo');
   });

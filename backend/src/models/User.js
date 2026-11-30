@@ -15,6 +15,7 @@ const schema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
+    emailVerified: { type: Boolean, default: true },
     // select:false empêche de renvoyer le hash par défaut dans les requêtes.
     passwordHash: { type: String, required: true, select: false },
     bio: { type: String, trim: true, maxlength: 500, default: "" },
@@ -65,6 +66,7 @@ schema.methods.toPublic = function () {
     email: this.email,
     bio: this.bio || "",
     hasProfileImage: this.hasProfileImage,
+    emailVerified: Boolean(this.emailVerified),
     profileVisibility: this.profileVisibility || "private",
     createdAt: this.createdAt,
   };

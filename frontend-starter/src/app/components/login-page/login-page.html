@@ -26,6 +26,7 @@
     @if (form.controls.password.touched && form.controls.password.hasError('required')) {
       <p class="error">Le mot de passe est obligatoire.</p>
     }
+    <a class="auth-recovery-link" routerLink="/reset-password">Mot de passe oublié ?</a>
     <button class="button--wide" type="submit">Retrouver ma collection <span aria-hidden="true">→</span></button>
   </form>
   @if (error()) {

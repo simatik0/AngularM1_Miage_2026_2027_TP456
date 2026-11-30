@@ -1,0 +1,67 @@
+<section class="history-page" aria-labelledby="history-title">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow"><span class="live-dot"></span> VOTRE ÉCOUTE</p>
+      <h1 id="history-title">Historique<span>.</span></h1>
+      <p>Votre historique est privé et visible uniquement par vous.</p>
+    </div>
+    <div class="page-actions">
+      @if (total() > 0) {
+        <button type="button" class="button--logout" (click)="clear()">Tout supprimer</button>
+      }
+      <button type="button" class="button--refresh" (click)="load()" [disabled]="loading()">
+        <span aria-hidden="true">↻</span> Actualiser
+      </button>
+    </div>
+  </header>
+
+  @if (actionError()) {
+    <p class="error" role="alert">{{ actionError() }}</p>
+  }
+  @if (loading()) {
+    <p role="status">Chargement de votre historique…</p>
+  } @else if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  } @else if (items().length) {
+    <div class="history-list">
+      @for (item of items(); track item.id) {
+        <article class="history-item">
+          <app-track-cover class="history-cover" [trackId]="item.track.id" [hasCover]="item.track.hasCover" [title]="item.track.title" />
+          <div class="history-item__details">
+            <h2>{{ item.track.title }}</h2>
+            <p>{{ item.track.author?.name || item.track.originalName }}</p>
+            <small>
+              @if (item.playedAt; as date) {
+                Écouté le <time [attr.datetime]="date">{{ date | date:'dd MMM yyyy à HH:mm' }}</time>
+              } @else {
+                Écoute antérieure · date indisponible
+              }
+              @if (item.positionMs > 0) { · reprise à {{ formatPosition(item.positionMs) }} }
+            </small>
+          </div>
+          <button type="button" class="history-play" (click)="play(item.track)"
+            [disabled]="audioLoading() && currentTrack()?.id === item.track.id"
+            [attr.aria-label]="currentTrack()?.id === item.track.id && isPlaying() ? 'Mettre en pause' : 'Écouter ' + item.track.title">
+            {{ currentTrack()?.id === item.track.id && isPlaying() ? 'II' : '▶' }}
+          </button>
+          <button type="button" class="history-remove" (click)="remove(item)"
+            [attr.aria-label]="'Supprimer ' + item.track.title + ' de l’historique'">×</button>
+        </article>
+      }
+    </div>
+    @if (pages() > 1) {
+      <nav class="history-pagination" aria-label="Pagination de l’historique">
+        <button type="button" class="button--ghost" (click)="load(page() - 1)" [disabled]="page() <= 1">Précédent</button>
+        <span>Page {{ page() }} sur {{ pages() }}</span>
+        <button type="button" class="button--ghost" (click)="load(page() + 1)" [disabled]="page() >= pages()">Suivant</button>
+      </nav>
+    }
+  } @else {
+    <div class="empty-state">
+      <span class="empty-icon" aria-hidden="true">♫</span>
+      <h2>Aucune écoute enregistrée</h2>
+      <p>Les morceaux que vous écoutez apparaîtront ici. Votre historique reste privé.</p>
+      <a class="button button--primary" routerLink="/tracks">Explorer la bibliothèque</a>
+    </div>
+  }
+</section>

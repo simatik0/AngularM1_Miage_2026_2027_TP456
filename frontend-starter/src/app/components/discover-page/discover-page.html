@@ -100,6 +100,12 @@
           <li><ng-container *ngTemplateOutlet="card; context: { $implicit: item, rank: rank + 1 }" /></li>
         }
       </ol>
+      @if (popularPage() < popularPages()) {
+        <button type="button" class="button--ghost" (click)="loadMore('popular')"
+          [disabled]="loadingMore() !== null">
+          {{ loadingMore() === 'popular' ? 'Chargement…' : 'Voir plus de contenus populaires' }}
+        </button>
+      }
     </section>
 
     <section class="discover-section" aria-labelledby="recent-title">
@@ -112,6 +118,12 @@
           <li><ng-container *ngTemplateOutlet="card; context: { $implicit: item, rank: null }" /></li>
         }
       </ul>
+      @if (recentPage() < recentPages()) {
+        <button type="button" class="button--ghost" (click)="loadMore('recent')"
+          [disabled]="loadingMore() !== null">
+          {{ loadingMore() === 'recent' ? 'Chargement…' : 'Voir plus de publications' }}
+        </button>
+      }
     </section>
   }
   }
@@ -142,7 +154,8 @@
         [attr.aria-pressed]="item.isFavorite"
         [attr.aria-label]="(item.isFavorite ? 'Retirer ' : 'Ajouter ') + item.title + (item.isFavorite ? ' des favoris' : ' aux favoris') + ' (' + favoriteLabel(item.favoriteCount) + ')'"
         (click)="toggleFavorite(item)">
-        <span aria-hidden="true">{{ item.isFavorite ? '♥' : '♡' }}</span> {{ item.favoriteCount }}
+        <span aria-hidden="true">{{ item.isFavorite ? '♥' : '♡' }}</span>
+        @if (item.favoriteCount !== null) { {{ item.favoriteCount }} }
       </button>
       <button type="button" class="play-button" (click)="play(item)" [disabled]="isLoadingAudio(item)"
         [attr.aria-label]="isPlaying(item) ? 'Mettre en pause ' + item.title : 'Écouter ' + item.title">

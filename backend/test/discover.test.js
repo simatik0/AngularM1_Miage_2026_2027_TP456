@@ -9,7 +9,7 @@ import { Favorite } from "../src/models/Favorite.js";
 import { RevokedToken } from "../src/models/RevokedToken.js";
 import { StudioProject } from "../src/models/StudioProject.js";
 import { StudioFavorite } from "../src/models/StudioFavorite.js";
-import { escapeRegex, parseDiscoverQuery, sortDiscoverItems } from "../src/discover-routes.js";
+import { accentInsensitivePattern, escapeRegex, parseDiscoverQuery, sortDiscoverItems } from "../src/discover-routes.js";
 
 let server, base;
 const secret = process.env.JWT_SECRET || "development-only-secret";
@@ -50,15 +50,22 @@ test.after(() => {
 // ---- Fonctions pures ------------------------------------------------------
 
 test("parseDiscoverQuery : valeurs par défaut et paramètres refusés", () => {
-  assert.deepEqual(parseDiscoverQuery({}), { type: "all", sort: "recent", q: "", limit: 12 });
+  assert.deepEqual(parseDiscoverQuery({}), { type: "all", sort: "recent", q: "", page: 1, limit: 12 });
   assert.deepEqual(parseDiscoverQuery({ type: "mp3", sort: "popular", q: "  rock ", limit: "5" }), {
-    type: "mp3", sort: "popular", q: "rock", limit: 5,
+    type: "mp3", sort: "popular", q: "rock", page: 1, limit: 5,
   });
   assert.throws(() => parseDiscoverQuery({ type: "video" }), /Filtre invalide/);
   assert.throws(() => parseDiscoverQuery({ sort: "random" }), /Tri invalide/);
   assert.throws(() => parseDiscoverQuery({ limit: "500" }), /limite/);
+  assert.throws(() => parseDiscoverQuery({ page: "0" }), /page/);
   assert.throws(() => parseDiscoverQuery({ q: ["a", "b"] }), /Recherche invalide/);
   assert.throws(() => parseDiscoverQuery({ q: "x".repeat(81) }), /80 caractères/);
+});
+
+test("accentInsensitivePattern : trouve les lettres accentuées et échappe les métacaractères", () => {
+  const pattern = new RegExp(accentInsensitivePattern("beyonce (live)"), "i");
+  assert.ok(pattern.test("Beyoncé (Live)"));
+  assert.ok(!pattern.test("BeyonceX live"));
 });
 
 test("escapeRegex : une recherche est traitée comme du texte, pas comme une expression", () => {
@@ -121,7 +128,7 @@ test("GET /api/discover ne demande que des contenus publics et classe par favori
   const calls = mockDiscoverData(t, {
     tracks: [t1, t2],
     projects: [p1],
-    trackCounts: [{ _id: t2._id, count: 3 }, { _id: t1._id, count: 1 }],
+    trackCounts: [{ _id: t2._id, count: 5 }, { _id: t1._id, count: 1 }],
     projectCounts: [{ _id: p1._id, count: 2 }],
     favoriteTrackIds: [t2._id],
     users: [alice, { _id: viewer, name: "Moi" }],
@@ -140,8 +147,10 @@ test("GET /api/discover ne demande que des contenus publics et classe par favori
   const [best, mix] = body.items;
   assert.deepEqual(
     { kind: best.kind, format: best.format, favoriteCount: best.favoriteCount, isFavorite: best.isFavorite, creator: best.creator.name },
-    { kind: "track", format: "WAV", favoriteCount: 3, isFavorite: true, creator: "Alice" },
+    { kind: "track", format: "WAV", favoriteCount: 5, isFavorite: true, creator: "Alice" },
   );
+  assert.equal(body.items.find((item) => item.title === "Peu aimé").favoriteCount, null);
+  assert.equal(body.items.find((item) => item.title === "Mix public").favoriteCount, null);
   assert.deepEqual(
     { kind: mix.kind, format: mix.format, trackCount: mix.trackCount, isOwn: mix.isOwn, creator: mix.creator.name },
     { kind: "studio", format: "Studio", trackCount: 2, isOwn: true, creator: "Moi" },
@@ -159,6 +168,10 @@ test("GET /api/discover : tri récent, limite et filtres MP3 / Studio", async (t
   const recent = await (await fetch(`${base}/api/discover?sort=recent&limit=1`, { headers: headers(viewer) })).json();
   assert.deepEqual(recent.items.map((item) => item.title), ["Nouveau"]);
   assert.equal(recent.total, 2);
+  const secondPage = await (await fetch(`${base}/api/discover?sort=recent&limit=1&page=2`, { headers: headers(viewer) })).json();
+  assert.deepEqual(secondPage.items.map((item) => item.title), ["Ancien"]);
+  assert.equal(secondPage.page, 2);
+  assert.equal(secondPage.pages, 2);
 
   calls.track.length = 0;
   calls.project.length = 0;
@@ -174,7 +187,8 @@ test("GET /api/discover : tri récent, limite et filtres MP3 / Studio", async (t
 test("GET /api/discover recherche par titre ou par nom de l'artiste", async (t) => {
   const viewer = id();
   const bob = { _id: id(), name: "Bob Marlo" };
-  const calls = mockDiscoverData(t, { users: [bob, { _id: id(), name: "Zoé" }] });
+  const zoe = { _id: id(), name: "Zoé" };
+  const calls = mockDiscoverData(t, { users: [bob, zoe] });
 
   const response = await fetch(`${base}/api/discover?q=${encodeURIComponent("marlo")}`, { headers: headers(viewer) });
   assert.equal(response.status, 200);
@@ -183,6 +197,10 @@ test("GET /api/discover recherche par titre ou par nom de l'artiste", async (t) 
   assert.ok(trackFilter.$or[0].title.test("Un MARLO remix"), "recherche insensible à la casse sur le titre");
   assert.deepEqual(trackFilter.$or[1].ownerId.$in.map(String), [String(bob._id)], "recherche par artiste");
   assert.ok(calls.project[0].$or[0].name instanceof RegExp, "les créations sont cherchées par leur nom");
+
+  const accented = await fetch(`${base}/api/discover?q=zoe`, { headers: headers(viewer) });
+  assert.equal(accented.status, 200);
+  assert.deepEqual(calls.track[1].$or[1].ownerId.$in.map(String), [String(zoe._id)]);
 });
 
 test("GET /api/discover refuse des paramètres invalides et exige un JWT", async () => {

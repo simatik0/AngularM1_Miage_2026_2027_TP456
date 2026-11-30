@@ -17,10 +17,23 @@ import { Friendship } from "./models/Friendship.js";
 import { Block } from "./models/Block.js";
 import { Notification } from "./models/Notification.js";
 import { SocialEvent } from "./models/SocialEvent.js";
+import { ListeningHistory } from "./models/ListeningHistory.js";
+import { ListeningEvent } from "./models/ListeningEvent.js";
+import { StudioProject } from "./models/StudioProject.js";
+import { StudioUpload } from "./models/StudioUpload.js";
+import { StudioFavorite } from "./models/StudioFavorite.js";
+import { RefreshSession } from "./models/RefreshSession.js";
+import { AuthActionToken } from "./models/AuthActionToken.js";
 import { getAudioBucket, storeAudioFile } from "./audio-storage.js";
 import { registerStudioRoutes } from "./studio-routes.js";
 import { registerDiscoverRoutes } from "./discover-routes.js";
 import { COVER_TYPES, MAX_COVER_SIZE, readCoverUpload, validateCover } from "./cover-image.js";
+import { isEmailConfigured, sendAccountEmail } from "./email-service.js";
+import { scanAudioFile } from "./clamav-service.js";
+import {
+  createResumableUploadService,
+  registerResumableUploadRoutes,
+} from "./resumable-upload-service.js";
 
 async function recordSocialEvent(event) {
   if (mongoose.connection.readyState !== 1) return;
@@ -33,6 +46,7 @@ async function recordSocialEvent(event) {
 
 // Le disque sert uniquement de zone temporaire avant le stockage audio dans GridFS.
 const UPLOADS = path.resolve("data/uploads");
+const resumableUploads = createResumableUploadService(path.join(UPLOADS, "resumable"));
 
 try {
   // mkdirSync est utilisé au démarrage : l'application doit disposer de ce
@@ -46,6 +60,9 @@ try {
 
 // Ce secret reste côté serveur. Il ne doit jamais être copié dans Angular.
 const SECRET = process.env.JWT_SECRET || "development-only-secret";
+const REFRESH_COOKIE = "gpc_refresh";
+const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const ACTION_TTL_MS = 60 * 60 * 1000;
 
 // La taille maximale d'un fichier audio est de 25 Mo. Les fichiers plus gros
 // sont refusés par Multer avant d'être écrits sur le disque.
@@ -71,6 +88,84 @@ function token(user) {
   return jwt.sign({ sub: user.id, email: user.email }, SECRET, {
     expiresIn: "2h",
   });
+}
+
+function hashToken(value) {
+  return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+function normalizeSearchText(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("fr");
+}
+
+function trackFormat(mimeType = "") {
+  if (mimeType.includes("mpeg")) return "MP3";
+  if (mimeType.includes("wav")) return "WAV";
+  if (mimeType.includes("ogg")) return "OGG";
+  if (mimeType.includes("mp4") || mimeType.includes("m4a")) return "M4A";
+  return mimeType.replace("audio/", "").toUpperCase();
+}
+
+function refreshCookieOptions() {
+  return `Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(REFRESH_TTL_MS / 1000)}${process.env.COOKIE_SECURE === "true" || process.env.NODE_ENV === "production" ? "; Secure" : ""}`;
+}
+
+function setRefreshCookie(res, value) {
+  res.append("Set-Cookie", `${REFRESH_COOKIE}=${encodeURIComponent(value)}; ${refreshCookieOptions()}`);
+}
+
+function clearRefreshCookie(res) {
+  const secure = process.env.COOKIE_SECURE === "true" || process.env.NODE_ENV === "production";
+  res.append("Set-Cookie", `${REFRESH_COOKIE}=; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`);
+}
+
+function readCookie(request, name) {
+  const prefix = `${name}=`;
+  const entry = (request.headers.cookie || "").split(";").map((part) => part.trim())
+    .find((part) => part.startsWith(prefix));
+  if (!entry) return null;
+  try {
+    return decodeURIComponent(entry.slice(prefix.length));
+  } catch {
+    return null;
+  }
+}
+
+async function createRefreshSession(user, res) {
+  const rawToken = crypto.randomBytes(48).toString("base64url");
+  await RefreshSession.create({
+    userId: user._id,
+    tokenHash: hashToken(rawToken),
+    expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+  });
+  setRefreshCookie(res, rawToken);
+  return token(user);
+}
+
+async function createActionToken(user, purpose, subject, text) {
+  if (!isEmailConfigured()) return false;
+  const rawToken = crypto.randomBytes(32).toString("base64url");
+  await AuthActionToken.deleteMany({ userId: user._id, purpose });
+  await AuthActionToken.create({
+    userId: user._id,
+    purpose,
+    tokenHash: hashToken(rawToken),
+    expiresAt: new Date(Date.now() + ACTION_TTL_MS),
+  });
+  const frontend = process.env.FRONTEND_BASE_URL || "http://localhost:4200";
+  const route = purpose === "verify_email" ? "/verify-email" : "/reset-password";
+  const link = new URL(route, frontend);
+  link.searchParams.set("token", rawToken);
+  try {
+    await sendAccountEmail({ to: user.email, subject, text: `${text}\n\n${link.toString()}\n\nCe lien expire dans une heure.` });
+    return true;
+  } catch (error) {
+    await AuthActionToken.deleteOne({ tokenHash: hashToken(rawToken) });
+    throw error;
+  }
 }
 
 /** Middleware Express qui protège les routes privées. */
@@ -105,7 +200,10 @@ async function auth(req, res, next) {
 
   const tokenHash = crypto.createHash("sha256").update(raw.slice(7)).digest("hex");
   try {
-    if (await RevokedToken.exists({ tokenHash })) {
+    if (
+      await RevokedToken.exists({ tokenHash }) ||
+      await RevokedToken.exists({ userId: payload.sub, expiresAt: { $gt: new Date() } })
+    ) {
       console.warn(`[auth] Session révoquée refusée pour ${payload.sub}`);
       return res.status(401).json({ message: "Session terminée" });
     }
@@ -265,7 +363,7 @@ export function createApp() {
   // CORS est nécessaire pour que le frontend Angular puisse appeler l'API.
   // C'est-à-dire que le navigateur autorise les requêtes cross-origin depuis localhost:4200.
   // Dans un vrai projet, il est recommandé de limiter les origines autorisées.
-  app.use(cors());
+  app.use(cors({ origin: true, credentials: true }));
 
   // Express ne gère pas nativement le JSON : ce middleware transforme le corps JSON en objet JavaScript 
   // accessible via req.body.
@@ -318,10 +416,11 @@ export function createApp() {
    */
   app.post("/api/auth/register", async (req, res, next) => {
     try {
-      const { name, email, password } = req.body || {};
+      const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+      const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+      const password = typeof req.body?.password === "string" ? req.body.password : "";
       console.log(`[auth] Tentative d'inscription pour ${email || "email absent"}`);
-
-      if (!name || !email || !password || password.length < 8) {
+      if (name.length < 2 || !email || password.length < 8) {
         console.warn("[auth] Inscription refusée : données invalides ou incomplètes");
         return res.status(400).json({
           message: "Nom, email et mot de passe de 8 caractères requis",
@@ -336,9 +435,36 @@ export function createApp() {
 
       // Crée l'utilisateur et le stocke dans MongoDB. Le mot de passe est haché
       // par le hook pre('validate') défini dans le schéma Mongoose.
-      const user = await User.create({ name, email, password });
+      const emailVerificationRequired = isEmailConfigured();
+      const user = await User.create({
+        name,
+        email,
+        password,
+        emailVerified: !emailVerificationRequired,
+      });
       console.log(`[auth] Utilisateur créé : ${user.id}`);
-      res.status(201).json({ token: token(user), user: user.toPublic() });
+      if (emailVerificationRequired) {
+        try {
+          await createActionToken(
+            user,
+            "verify_email",
+            "Confirmez votre adresse email",
+            "Confirmez votre adresse email RetroSound Records.",
+          );
+        } catch (error) {
+          console.error(`[auth] Envoi de confirmation impossible pour ${user.id}`, error);
+          return res.status(503).json({ message: "Compte créé, mais le courriel de confirmation n’a pas pu être envoyé. Réessayez plus tard." });
+        }
+        return res.status(201).json({
+          requiresEmailVerification: true,
+          message: "Consultez votre messagerie pour confirmer votre adresse email.",
+        });
+      }
+      console.warn("[auth] SMTP non configuré : confirmation email désactivée pour ce compte");
+      return res.status(201).json({
+        token: await createRefreshSession(user, res),
+        user: user.toPublic(),
+      });
     } catch (error) {
       console.error("[auth] Erreur pendant l'inscription", error);
       next(error);
@@ -361,32 +487,170 @@ export function createApp() {
       // des raisons de sécurité.
       const user = await User.findOne({ email }).select("+passwordHash");
 
-      if (!user || !(await user.verifyPassword(req.body?.password || ""))) {
+      const password = typeof req.body?.password === "string" ? req.body.password : "";
+      if (!user || !(await user.verifyPassword(password))) {
         console.warn(`[auth] Identifiants incorrects pour ${email}`);
         return res.status(401).json({ message: "Identifiants incorrects" });
       }
+      if (!user.emailVerified) {
+        return res.status(403).json({ message: "Confirmez votre adresse email avant de vous connecter." });
+      }
 
       console.log(`[auth] Connexion réussie : ${user.id}`);
-      res.json({ token: token(user), user: user.toPublic() });
+      return res.json({
+        token: await createRefreshSession(user, res),
+        user: user.toPublic(),
+      });
     } catch (error) {
       console.error("[auth] Erreur pendant la connexion", error);
       next(error);
     }
   });
 
-  /** Révoque le JWT courant et termine sa session côté serveur. */
-  app.post("/api/auth/logout", auth, async (req, res, next) => {
+  app.post("/api/auth/refresh", async (req, res, next) => {
     try {
-      await RevokedToken.updateOne(
-        { tokenHash: req.tokenHash },
-        { $setOnInsert: { expiresAt: new Date(req.auth.exp * 1000) } },
-        { upsert: true },
-      );
+      const rawToken = readCookie(req, REFRESH_COOKIE);
+      if (!rawToken) return res.status(401).json({ message: "Session de renouvellement absente" });
+      const session = await RefreshSession.findOneAndDelete({
+        tokenHash: hashToken(rawToken),
+        expiresAt: { $gt: new Date() },
+      });
+      if (!session) {
+        clearRefreshCookie(res);
+        return res.status(401).json({ message: "Session de renouvellement invalide ou expirée" });
+      }
+      const user = await User.findById(session.userId);
+      if (!user || !user.emailVerified) {
+        clearRefreshCookie(res);
+        return res.status(401).json({ message: "Compte indisponible" });
+      }
+      const accessToken = await createRefreshSession(user, res);
+      return res.json({ token: accessToken, user: user.toPublic() });
+    } catch (error) {
+      console.error("[auth] Erreur pendant le renouvellement de session", error);
+      return next(error);
+    }
+  });
 
-      console.log(`[auth] Session révoquée pour ${req.auth.sub}`);
+  app.post("/api/auth/logout", async (req, res, next) => {
+    try {
+      const rawRefresh = readCookie(req, REFRESH_COOKIE);
+      if (rawRefresh) {
+        await RefreshSession.deleteOne({ tokenHash: hashToken(rawRefresh) });
+      }
+      const authorization = req.headers.authorization;
+      if (authorization?.startsWith("Bearer ")) {
+        try {
+          const payload = jwt.verify(authorization.slice(7), SECRET);
+          if (typeof payload === "object" && payload !== null && typeof payload.exp === "number") {
+            await RevokedToken.updateOne(
+              { tokenHash: hashToken(authorization.slice(7)) },
+              { $setOnInsert: { userId: payload.sub, expiresAt: new Date(payload.exp * 1000) } },
+              { upsert: true },
+            );
+          }
+        } catch (error) {
+          if (error?.name !== "TokenExpiredError" && error?.name !== "JsonWebTokenError") throw error;
+        }
+      }
+      clearRefreshCookie(res);
       return res.status(204).end();
     } catch (error) {
       console.error("[auth] Erreur pendant la révocation de session", error);
+      return next(error);
+    }
+  });
+
+  app.post("/api/auth/email-confirmation", async (req, res, next) => {
+    try {
+      const rawToken = typeof req.body?.token === "string" ? req.body.token : "";
+      if (!rawToken) return res.status(400).json({ message: "Jeton de confirmation invalide" });
+      const action = await AuthActionToken.findOneAndDelete({
+        tokenHash: hashToken(rawToken),
+        purpose: "verify_email",
+        expiresAt: { $gt: new Date() },
+      });
+      if (!action) return res.status(400).json({ message: "Lien de confirmation invalide ou expiré" });
+      const user = await User.findByIdAndUpdate(
+        action.userId,
+        { $set: { emailVerified: true } },
+        { new: true },
+      );
+      if (!user) return res.status(404).json({ message: "Compte introuvable" });
+      return res.json({ message: "Adresse email confirmée. Vous pouvez vous connecter." });
+    } catch (error) {
+      console.error("[auth] Erreur de confirmation email", error);
+      return next(error);
+    }
+  });
+
+  app.post("/api/auth/email-confirmation/resend", async (req, res, next) => {
+    try {
+      if (!isEmailConfigured()) {
+        return res.status(503).json({ message: "Le service email n’est pas configuré." });
+      }
+      const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+      const user = email ? await User.findOne({ email }) : null;
+      if (user && !user.emailVerified) {
+        await createActionToken(
+          user,
+          "verify_email",
+          "Confirmez votre adresse email",
+          "Confirmez votre adresse email RetroSound Records.",
+        );
+      }
+      return res.json({ message: "Si le compte existe et attend une confirmation, un nouveau courriel a été envoyé." });
+    } catch (error) {
+      console.error("[auth] Erreur de renvoi de confirmation email", error);
+      return next(error);
+    }
+  });
+
+  app.post("/api/auth/password-reset", async (req, res, next) => {
+    try {
+      if (!isEmailConfigured()) {
+        return res.status(503).json({ message: "Le service email n’est pas configuré." });
+      }
+      const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+      const user = email ? await User.findOne({ email }) : null;
+      if (user) {
+        await createActionToken(
+          user,
+          "reset_password",
+          "Réinitialisez votre mot de passe",
+          "Une demande de réinitialisation a été faite pour votre compte RetroSound Records.",
+        );
+      }
+      return res.json({ message: "Si un compte correspond à cette adresse, un lien de réinitialisation a été envoyé." });
+    } catch (error) {
+      console.error("[auth] Erreur de demande de réinitialisation", error);
+      return next(error);
+    }
+  });
+
+  app.post("/api/auth/password-reset/confirm", async (req, res, next) => {
+    try {
+      const rawToken = typeof req.body?.token === "string" ? req.body.token : "";
+      const password = typeof req.body?.password === "string" ? req.body.password : "";
+      if (!rawToken || password.length < 8) {
+        return res.status(400).json({ message: "Lien invalide ou mot de passe trop court (8 caractères minimum)." });
+      }
+      const action = await AuthActionToken.findOneAndDelete({
+        tokenHash: hashToken(rawToken),
+        purpose: "reset_password",
+        expiresAt: { $gt: new Date() },
+      });
+      if (!action) return res.status(400).json({ message: "Lien de réinitialisation invalide ou expiré" });
+      const user = await User.findById(action.userId).select("+passwordHash");
+      if (!user) return res.status(404).json({ message: "Compte introuvable" });
+      const bcrypt = await import("bcryptjs");
+      user.passwordHash = await bcrypt.hash(password, 10);
+      await user.save();
+      await RefreshSession.deleteMany({ userId: user._id });
+      await AuthActionToken.deleteMany({ userId: user._id, purpose: "reset_password" });
+      return res.json({ message: "Mot de passe modifié. Vous pouvez vous connecter." });
+    } catch (error) {
+      console.error("[auth] Erreur de réinitialisation du mot de passe", error);
       return next(error);
     }
   });
@@ -414,6 +678,111 @@ export function createApp() {
     } catch (error) {
       console.error("[user] Erreur de lecture du profil", error);
       next(error);
+    }
+  });
+
+  app.delete("/api/users/me", auth, async (req, res, next) => {
+    let deletionMarkerHash;
+    try {
+      const password = typeof req.body?.password === "string" ? req.body.password : "";
+      const confirmation = typeof req.body?.confirmation === "string" ? req.body.confirmation : "";
+      if (confirmation !== "SUPPRIMER") {
+        return res.status(400).json({ message: "Saisissez SUPPRIMER pour confirmer la suppression." });
+      }
+
+      const user = await User.findById(req.auth.sub).select("+passwordHash");
+      if (!user || !(await user.verifyPassword(password))) {
+        return res.status(401).json({ message: "Mot de passe incorrect." });
+      }
+
+      deletionMarkerHash = hashToken(`deleted-account:${req.auth.sub}`);
+      await RevokedToken.updateOne(
+        { tokenHash: deletionMarkerHash },
+        {
+          $set: { userId: req.auth.sub, expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000) },
+        },
+        { upsert: true },
+      );
+      await resumableUploads.removeUser(req.auth.sub);
+
+      const [tracks, projects, studioUploads] = await Promise.all([
+        Track.find({ ownerId: req.auth.sub }).select("+audioFileId +storedName"),
+        StudioProject.find({ ownerId: req.auth.sub }).select("_id"),
+        StudioUpload.find({ ownerId: req.auth.sub }).select("+audioFileId"),
+      ]);
+      const trackIds = tracks.map((track) => track._id);
+      const projectIds = projects.map((project) => project._id);
+      const audioBucket = getAudioBucket();
+
+      for (const track of tracks) {
+        if (track.audioFileId && await audioBucket.find({ _id: track.audioFileId }).hasNext()) {
+          await audioBucket.delete(track.audioFileId);
+        }
+        if (track.storedName) {
+          if (path.basename(track.storedName) !== track.storedName) {
+            throw new Error(`Nom de fichier audio historique invalide pour la piste ${track.id}`);
+          }
+          await fsPromises.unlink(path.join(UPLOADS, track.storedName)).catch((error) => {
+            if (error.code !== "ENOENT") throw error;
+          });
+        }
+      }
+      for (const upload of studioUploads) {
+        if (upload.audioFileId && await audioBucket.find({ _id: upload.audioFileId }).hasNext()) {
+          await audioBucket.delete(upload.audioFileId);
+        }
+      }
+
+      await Promise.all([
+        Favorite.deleteMany({ $or: [{ userId: req.auth.sub }, { trackId: { $in: trackIds } }] }),
+        LibraryEntry.deleteMany({ $or: [{ userId: req.auth.sub }, { trackId: { $in: trackIds } }] }),
+        StudioFavorite.deleteMany({ $or: [{ userId: req.auth.sub }, { projectId: { $in: projectIds } }] }),
+        Playlist.deleteMany({ ownerId: req.auth.sub }),
+        Playlist.updateMany({ trackIds: { $in: trackIds } }, { $pull: { trackIds: { $in: trackIds } } }),
+        StudioProject.deleteMany({ ownerId: req.auth.sub }),
+        StudioProject.updateMany(
+          { "tracks.libraryTrackId": { $in: trackIds } },
+          { $pull: { tracks: { libraryTrackId: { $in: trackIds } } } },
+        ),
+        StudioUpload.deleteMany({ ownerId: req.auth.sub }),
+        Track.deleteMany({ ownerId: req.auth.sub }),
+        Track.updateMany({ sharedWith: req.auth.sub }, { $pull: { sharedWith: req.auth.sub } }),
+        ListeningHistory.deleteMany({ $or: [{ userId: req.auth.sub }, { trackId: { $in: trackIds } }] }),
+        ListeningEvent.deleteMany({ $or: [{ userId: req.auth.sub }, { trackId: { $in: trackIds } }] }),
+        Notification.deleteMany({
+          $or: [
+            { recipientId: req.auth.sub },
+            { actorId: req.auth.sub },
+            { resourceId: { $in: [...trackIds, ...projectIds].map(String) } },
+          ],
+        }),
+        Friendship.deleteMany({ $or: [{ requesterId: req.auth.sub }, { recipientId: req.auth.sub }] }),
+        Block.deleteMany({ $or: [{ blockerId: req.auth.sub }, { blockedId: req.auth.sub }] }),
+        SocialEvent.deleteMany({
+          $or: [
+            { actorId: req.auth.sub },
+            { resourceId: { $in: [...trackIds, ...projectIds].map(String) } },
+          ],
+        }),
+        SocialEvent.updateMany({ hiddenBy: req.auth.sub }, { $pull: { hiddenBy: req.auth.sub } }),
+        RefreshSession.deleteMany({ userId: req.auth.sub }),
+        AuthActionToken.deleteMany({ userId: req.auth.sub }),
+        RevokedToken.deleteMany({ userId: req.auth.sub, tokenHash: { $ne: deletionMarkerHash } }),
+      ]);
+      await user.deleteOne();
+      clearRefreshCookie(res);
+      console.info(`[account] Compte supprimé en cascade : ${req.auth.sub}`);
+      return res.status(204).end();
+    } catch (error) {
+      if (deletionMarkerHash) {
+        try {
+          await RevokedToken.deleteOne({ tokenHash: deletionMarkerHash });
+        } catch (cleanupError) {
+          console.error(`[account] Impossible de retirer le marqueur de suppression ${req.auth.sub}`, cleanupError);
+        }
+      }
+      console.error(`[account] Échec de suppression du compte ${req.auth.sub}`, error);
+      return next(error);
     }
   });
 
@@ -666,6 +1035,29 @@ export function createApp() {
           favoritedAt: favorite.createdAt,
         });
       }
+      const studioProjects = await StudioProject.find({
+        ownerId: user._id,
+        ...(ownProfile
+          ? { visibility: "public" }
+          : user.profileVisibility === "private" && !following
+            ? { _id: { $exists: false } }
+            : { visibility: "public" }),
+      }).sort({ updatedAt: -1 }).select("name bpm visibility publishedAt tracks createdAt updatedAt").lean();
+      const playlists = await Playlist.find({
+        ownerId: user._id,
+        visibility: "public",
+        ...(user.profileVisibility === "private" && !following && !ownProfile
+          ? { _id: { $exists: false } }
+          : {}),
+      }).sort({ createdAt: -1 }).limit(20).select("name trackIds visibility createdAt").lean();
+      const playlistTrackIds = [...new Set(playlists.flatMap((playlist) => playlist.trackIds.map(String)))];
+      const playlistTracks = playlistTrackIds.length
+        ? await Track.find({ _id: { $in: playlistTrackIds } }).lean()
+        : [];
+      const readablePlaylistTrackIds = new Set();
+      for (const track of playlistTracks) {
+        if (await canReadTrack(track, req.auth.sub)) readablePlaylistTrackIds.add(String(track._id));
+      }
       const visibleTrackIds = [...new Set([
         ...tracks.map((track) => String(track._id)),
         ...visibleFavorites.map((track) => track.id),
@@ -684,6 +1076,22 @@ export function createApp() {
       publicData.favorites = visibleFavorites.map((track) => ({
         ...track,
         inLibrary: track.isOwnedByViewer || libraryTrackIds.has(track.id),
+      }));
+      publicData.studioProjects = studioProjects.map((project) => ({
+        id: String(project._id),
+        name: project.name,
+        bpm: project.bpm ?? null,
+        visibility: project.visibility || "private",
+        publishedAt: project.publishedAt ?? null,
+        trackCount: project.tracks?.length || 0,
+        createdAt: project.createdAt,
+        updatedAt: project.updatedAt,
+      }));
+      publicData.playlists = playlists.map((playlist) => ({
+        id: String(playlist._id),
+        name: playlist.name,
+        trackIds: playlist.trackIds.map(String).filter((id) => readablePlaylistTrackIds.has(id)),
+        createdAt: playlist.createdAt,
       }));
       publicData.followersCount = followersCount;
       publicData.followingCount = followingCount;
@@ -1198,12 +1606,74 @@ export function createApp() {
     try {
       const page = Math.max(1, Number(req.query.page) || 1);
       const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 5));
+      const readFilter = (name, maxLength = 80) => {
+        const value = req.query[name] ?? "";
+        if (typeof value !== "string" || value.length > maxLength) {
+          const error = new Error(`Filtre invalide : ${name}`);
+          error.status = 400;
+          throw error;
+        }
+        return value.trim();
+      };
+      const q = readFilter("q");
+      const format = readFilter("format", 10).toUpperCase();
+      const key = readFilter("key");
+      const tuning = readFilter("tuning");
+      const genre = readFilter("genre");
+      const level = readFilter("level", 20);
+      const sort = readFilter("sort", 20) || "newest";
+      const dateDaysText = readFilter("dateDays", 4);
+      const bpmMinText = readFilter("bpmMin", 3);
+      const bpmMaxText = readFilter("bpmMax", 3);
+      const favoritesOnlyText = readFilter("favoritesOnly", 5);
+      const parseBoundedNumber = (value, name, minimum, maximum) => {
+        if (!value) return null;
+        const number = Number(value);
+        if (!Number.isFinite(number) || number < minimum || number > maximum) {
+          const error = new Error(`Filtre invalide : ${name}`);
+          error.status = 400;
+          throw error;
+        }
+        return number;
+      };
+      const bpmMin = parseBoundedNumber(bpmMinText, "bpmMin", 20, 300);
+      const bpmMax = parseBoundedNumber(bpmMaxText, "bpmMax", 20, 300);
+      const dateDays = parseBoundedNumber(dateDaysText, "dateDays", 1, 365);
+      if (bpmMin !== null && bpmMax !== null && bpmMin > bpmMax) {
+        const error = new Error("Le BPM minimum ne peut pas dépasser le maximum");
+        error.status = 400;
+        throw error;
+      }
+      if (format && !["MP3", "WAV", "OGG", "M4A"].includes(format)) {
+        const error = new Error("Filtre de format invalide");
+        error.status = 400;
+        throw error;
+      }
+      if (level && !["debutant", "intermediaire", "avance"].includes(level)) {
+        const error = new Error("Filtre de niveau invalide");
+        error.status = 400;
+        throw error;
+      }
+      if (!["newest", "oldest", "title", "bpm"].includes(sort)) {
+        const error = new Error("Tri invalide");
+        error.status = 400;
+        throw error;
+      }
+      if (favoritesOnlyText && !["true", "false"].includes(favoritesOnlyText)) {
+        const error = new Error("Filtre de favoris invalide");
+        error.status = 400;
+        throw error;
+      }
+      const favoritesOnly = favoritesOnlyText === "true";
 
       console.log(`[tracks] Lecture page=${page}, limit=${limit}, user=${req.auth.sub}`);
 
-      const [ownedTracks, libraryEntries] = await Promise.all([
+      const [ownedTracks, libraryEntries, favoriteEntries] = await Promise.all([
         Track.find({ ownerId: req.auth.sub }).select("-storedName").lean(),
         LibraryEntry.find({ userId: req.auth.sub }).select("trackId -_id").lean(),
+        favoritesOnly
+          ? Favorite.find({ userId: req.auth.sub }).select("trackId -_id").lean()
+          : [],
       ]);
       const ownedIds = new Set(ownedTracks.map((track) => String(track._id)));
       const savedIds = libraryEntries
@@ -1219,7 +1689,35 @@ export function createApp() {
       const allTracks = [
         ...ownedTracks.map((track) => ({ ...track, isOwnedByViewer: true, inLibrary: true })),
         ...readableSavedTracks.map((track) => ({ ...track, isOwnedByViewer: false, inLibrary: true })),
-      ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      ].filter((track) => {
+        if (favoritesOnly && !favoriteEntries.some((favorite) => String(favorite.trackId) === String(track._id))) {
+          return false;
+        }
+        if (q) {
+          const query = normalizeSearchText(q);
+          if (![track.title, track.originalName].some((value) => normalizeSearchText(value).includes(query))) {
+            return false;
+          }
+        }
+        if (format && trackFormat(track.mimeType) !== format) return false;
+        if (dateDays !== null && new Date(track.createdAt).getTime() < Date.now() - dateDays * 86400000) {
+          return false;
+        }
+        if (bpmMin !== null && (track.bpm === null || track.bpm === undefined || track.bpm < bpmMin)) return false;
+        if (bpmMax !== null && (track.bpm === null || track.bpm === undefined || track.bpm > bpmMax)) return false;
+        if (key && !normalizeSearchText(track.key).includes(normalizeSearchText(key))) return false;
+        if (tuning && !normalizeSearchText(track.tuning).includes(normalizeSearchText(tuning))) return false;
+        if (genre && !normalizeSearchText(track.genre).includes(normalizeSearchText(genre))) return false;
+        if (level && track.level !== level) return false;
+        return true;
+      }).sort((a, b) => {
+        let comparison = 0;
+        if (sort === "oldest") comparison = new Date(a.createdAt) - new Date(b.createdAt);
+        else if (sort === "title") comparison = String(a.title).localeCompare(String(b.title), "fr");
+        else if (sort === "bpm") comparison = (a.bpm ?? Number.MAX_SAFE_INTEGER) - (b.bpm ?? Number.MAX_SAFE_INTEGER);
+        else comparison = new Date(b.createdAt) - new Date(a.createdAt);
+        return comparison || String(a._id).localeCompare(String(b._id));
+      });
       const total = allTracks.length;
       const items = allTracks.slice((page - 1) * limit, page * limit);
       const uniqueOwnerIds = [...new Set(items.map((track) => String(track.ownerId)))];
@@ -1323,12 +1821,17 @@ export function createApp() {
       // Le fichier audio et la pochette facultative arrivent dans req.files.
       req.file = req.files?.audio?.[0];
       const coverFile = req.files?.cover?.[0];
+      const resumableUploadId = req.body?.uploadId || null;
       try {
+        if (!req.file && resumableUploadId) {
+          req.file = await resumableUploads.assemble(req.auth.sub, resumableUploadId, "track");
+        }
         if (!req.file) {
           console.warn(`[tracks] Upload sans fichier par ${req.auth.sub}`);
           return res.status(400).json({ message: "Fichier audio requis" });
         }
 
+        await scanAudioFile(req.file.path);
         const analysis = parseAudioAnalysis(req.body);
         const metadata = parseTrackMetadata(req.body);
         const cover = coverFile ? await readCoverUpload(coverFile) : null;
@@ -1362,6 +1865,13 @@ export function createApp() {
           throw error;
         }
 
+        if (resumableUploadId) {
+          try {
+            await resumableUploads.remove(req.auth.sub, resumableUploadId);
+          } catch (cleanupError) {
+            console.error(`[tracks] Session d'import terminée mais non nettoyée : ${resumableUploadId}`, cleanupError);
+          }
+        }
         if (["public", "friends"].includes(track.visibility)) {
           await recordSocialEvent({
             actorId: req.auth.sub,
@@ -1400,6 +1910,13 @@ export function createApp() {
             if (cleanupError?.code !== "ENOENT") {
               console.error(`[tracks] Impossible de supprimer le fichier temporaire ${temporary.path}`, cleanupError);
             }
+          }
+        }
+        if (resumableUploadId && error?.status === 422) {
+          try {
+            await resumableUploads.remove(req.auth.sub, resumableUploadId);
+          } catch (cleanupError) {
+            console.error(`[tracks] Session infectée non nettoyée : ${resumableUploadId}`, cleanupError);
           }
         }
         next(error);
@@ -1595,6 +2112,228 @@ export function createApp() {
       return res.status(204).end();
     } catch (error) {
       console.error(`[playlists] Erreur de suppression ${req.params.id}`, error);
+      return next(error);
+    }
+  });
+
+  app.post("/api/history/:trackId", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.trackId)) {
+        return res.status(404).json({ message: "Piste inconnue" });
+      }
+      const track = await Track.findById(req.params.trackId).select("ownerId visibility sharedWith");
+      if (!track || !(await canReadTrack(track, req.auth.sub))) {
+        return res.status(404).json({ message: "Piste inconnue" });
+      }
+      const history = await ListeningHistory.findOne({ userId: req.auth.sub, trackId: track._id });
+      const event = await ListeningEvent.create({ userId: req.auth.sub, trackId: track._id });
+      return res.json({
+        id: String(event._id),
+        trackId: String(track._id),
+        positionMs: history?.positionMs ?? 0,
+        lastPlayedAt: event.playedAt,
+      });
+    } catch (error) {
+      console.error(`[history] Erreur de démarrage d'écoute ${req.params.trackId}`, error);
+      return next(error);
+    }
+  });
+
+  app.get("/api/history/:trackId/position", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.trackId)) {
+        return res.status(404).json({ message: "Piste inconnue" });
+      }
+      const track = await Track.findById(req.params.trackId).select("ownerId visibility sharedWith");
+      if (!track || !(await canReadTrack(track, req.auth.sub))) {
+        return res.status(404).json({ message: "Piste inconnue" });
+      }
+      const history = await ListeningHistory.findOne({ userId: req.auth.sub, trackId: track._id });
+      return res.json({ positionMs: history?.positionMs ?? 0 });
+    } catch (error) {
+      console.error(`[history] Erreur de lecture de position ${req.params.trackId}`, error);
+      return next(error);
+    }
+  });
+
+  app.put("/api/history/:trackId/position", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.trackId)) {
+        return res.status(404).json({ message: "Piste inconnue" });
+      }
+      const positionMs = req.body?.positionMs;
+      if (!Number.isInteger(positionMs) || positionMs < 0 || positionMs > 86400000) {
+        return res.status(400).json({ message: "Position d'écoute invalide" });
+      }
+      const track = await Track.findById(req.params.trackId).select("ownerId visibility sharedWith");
+      if (!track || !(await canReadTrack(track, req.auth.sub))) {
+        return res.status(404).json({ message: "Piste inconnue" });
+      }
+      const filter = { userId: req.auth.sub, trackId: track._id };
+      let history;
+      try {
+        history = await ListeningHistory.findOneAndUpdate(filter, {
+          $set: { positionMs },
+          $setOnInsert: {
+            userId: req.auth.sub,
+            trackId: track._id,
+            playCount: 0,
+            lastPlayedAt: new Date(),
+          },
+        }, {
+          new: true,
+          upsert: true,
+          runValidators: true,
+          setDefaultsOnInsert: false,
+        });
+      } catch (error) {
+        if (error?.code !== 11000) throw error;
+        history = await ListeningHistory.findOneAndUpdate(filter, {
+          $set: { positionMs },
+        }, { new: true, runValidators: true });
+      }
+      return res.json(history.toPublic());
+    } catch (error) {
+      console.error(`[history] Erreur d'enregistrement de position ${req.params.trackId}`, error);
+      return next(error);
+    }
+  });
+
+  app.get("/api/history", auth, async (req, res, next) => {
+    try {
+      const page = Number(req.query.page ?? 1);
+      const limit = Number(req.query.limit ?? 20);
+      if (!Number.isSafeInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+        return res.status(400).json({ message: "Pagination invalide" });
+      }
+      const [history, events] = await Promise.all([
+        ListeningHistory.find({ userId: req.auth.sub }).lean(),
+        ListeningEvent.find({ userId: req.auth.sub }).lean(),
+      ]);
+      const trackIds = [...new Set([...history, ...events].map((entry) => String(entry.trackId)))];
+      const tracks = trackIds.length
+        ? await Track.find({ _id: { $in: trackIds } })
+          .select("-storedName")
+          .lean()
+        : [];
+      const tracksById = new Map(tracks.map((track) => [String(track._id), track]));
+      const accessibleIds = new Set();
+      for (const track of tracks) {
+        if (await canReadTrack(track, req.auth.sub)) accessibleIds.add(String(track._id));
+      }
+      const positions = new Map(history.map((entry) => [String(entry.trackId), entry.positionMs]));
+      const groups = [
+        ...events.filter((entry) => accessibleIds.has(String(entry.trackId))).map((entry) => ({
+          trackId: String(entry.trackId), id: String(entry._id), count: 1,
+          playedAt: entry.playedAt, legacy: false,
+        })),
+        ...history.filter((entry) => entry.playCount > 0 && accessibleIds.has(String(entry.trackId))).map((entry) => ({
+          trackId: String(entry.trackId), id: String(entry._id), count: entry.playCount,
+          playedAt: entry.lastPlayedAt, legacy: true,
+        })),
+      ].sort((a, b) => new Date(b.playedAt) - new Date(a.playedAt) || b.id.localeCompare(a.id));
+      const total = groups.reduce((sum, group) => sum + group.count, 0);
+      const offset = (page - 1) * limit;
+      const items = [];
+      let index = 0;
+      for (const group of groups) {
+        const start = Math.max(0, offset - index);
+        const end = Math.min(group.count, offset + limit - index);
+        for (let i = start; i < end; i++) {
+          items.push({
+            id: group.legacy ? `legacy:${group.trackId}:${i}` : group.id,
+            legacy: group.legacy,
+            playedAt: group.legacy ? null : group.playedAt,
+            positionMs: positions.get(group.trackId) ?? 0,
+            track: tracksById.get(group.trackId),
+          });
+        }
+        index += group.count;
+        if (index >= offset + limit) break;
+      }
+      const ownerIds = [...new Set(items.map(({ track }) => String(track.ownerId)))];
+      const owners = ownerIds.length
+        ? await User.find({ _id: { $in: ownerIds } }).select("name hasProfileImage").lean()
+        : [];
+      const ownersById = new Map(owners.map((owner) => [String(owner._id), owner]));
+      return res.json({
+        items: items.map(({ id, legacy, playedAt, positionMs, track }) => ({
+          id,
+          legacy,
+          playedAt,
+          track: {
+            ...Track.hydrate(track).toPublic(),
+            author: {
+              id: String(track.ownerId),
+              name: ownersById.get(String(track.ownerId))?.name || "Utilisateur",
+              hasProfileImage: Boolean(ownersById.get(String(track.ownerId))?.hasProfileImage),
+            },
+          },
+          positionMs,
+        })),
+        page,
+        limit,
+        total,
+        pages: Math.max(1, Math.ceil(total / limit)),
+      });
+    } catch (error) {
+      console.error("[history] Erreur de lecture de l'historique", error);
+      return next(error);
+    }
+  });
+
+  app.delete("/api/history", auth, async (req, res, next) => {
+    try {
+      await Promise.all([
+        ListeningHistory.deleteMany({ userId: req.auth.sub }),
+        ListeningEvent.deleteMany({ userId: req.auth.sub }),
+      ]);
+      return res.status(204).end();
+    } catch (error) {
+      console.error("[history] Erreur de suppression de l'historique", error);
+      return next(error);
+    }
+  });
+
+  app.delete("/api/history/entries/:id", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Écoute inconnue" });
+      const result = await ListeningEvent.deleteOne({ _id: req.params.id, userId: req.auth.sub });
+      if (!result.deletedCount) return res.status(404).json({ message: "Écoute inconnue" });
+      return res.status(204).end();
+    } catch (error) {
+      console.error(`[history] Erreur de suppression de l'écoute ${req.params.id}`, error);
+      return next(error);
+    }
+  });
+
+  app.delete("/api/history/legacy/:trackId", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.trackId)) return res.status(404).json({ message: "Écoute inconnue" });
+      const result = await ListeningHistory.updateOne(
+        { userId: req.auth.sub, trackId: req.params.trackId, playCount: { $gt: 0 } },
+        { $inc: { playCount: -1 } },
+      );
+      if (!result.modifiedCount) return res.status(404).json({ message: "Écoute inconnue" });
+      return res.status(204).end();
+    } catch (error) {
+      console.error(`[history] Erreur de suppression d'une ancienne écoute ${req.params.trackId}`, error);
+      return next(error);
+    }
+  });
+
+  app.delete("/api/history/:trackId", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.trackId)) {
+        return res.status(404).json({ message: "Piste inconnue" });
+      }
+      await Promise.all([
+        ListeningHistory.deleteOne({ userId: req.auth.sub, trackId: req.params.trackId }),
+        ListeningEvent.deleteMany({ userId: req.auth.sub, trackId: req.params.trackId }),
+      ]);
+      return res.status(204).end();
+    } catch (error) {
+      console.error(`[history] Erreur de suppression de l'entrée ${req.params.trackId}`, error);
       return next(error);
     }
   });
@@ -1962,6 +2701,8 @@ export function createApp() {
       await Promise.all([
         Favorite.deleteMany({ trackId }),
         LibraryEntry.deleteMany({ trackId }),
+        ListeningHistory.deleteMany({ trackId }),
+        ListeningEvent.deleteMany({ trackId }),
         Playlist.updateMany({}, { $pull: { trackIds: trackId } }),
       ]);
     } catch (error) {
@@ -2122,7 +2863,8 @@ export function createApp() {
   });
 
   // Studio multipiste : projets privés et imports MP3 (voir studio-routes.js).
-  registerStudioRoutes(app, { auth, storage });
+  registerStudioRoutes(app, { auth, storage, resumableUploads });
+  registerResumableUploadRoutes(app, { auth, service: resumableUploads });
   // Page Découvrir et favoris des créations publiques (voir discover-routes.js).
   registerDiscoverRoutes(app, { auth });
 
@@ -2140,8 +2882,8 @@ export function createApp() {
     if (error?.name === "ValidationError") {
       return res.status(400).json({ message: error.message });
     }
-    if (error?.status === 400) {
-      return res.status(400).json({ message: error.message });
+    if ([400, 404, 409, 413, 422, 503].includes(error?.status)) {
+      return res.status(error.status).json({ message: error.message });
     }
     if (error?.name === "CastError") {
       return res.status(404).json({ message: "Ressource inconnue" });

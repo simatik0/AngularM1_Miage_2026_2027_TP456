@@ -64,9 +64,9 @@
     }
     @if (activityPages() > 1) {
       <div class="activity-pager">
-        <button type="button" (click)="loadActivity(activityPage() - 1)" [disabled]="activityLoading() || activityPage() <= 1">Précédent</button>
+        <button type="button" class="button--ghost" (click)="loadActivity(activityPage() - 1)" [disabled]="activityLoading() || activityPage() <= 1">Précédent</button>
         <span>Page {{ activityPage() }} / {{ activityPages() }}</span>
-        <button type="button" (click)="loadActivity(activityPage() + 1)" [disabled]="activityLoading() || activityPage() >= activityPages()">Suivant</button>
+        <button type="button" class="button--ghost" (click)="loadActivity(activityPage() + 1)" [disabled]="activityLoading() || activityPage() >= activityPages()">Suivant</button>
       </div>
     }
   </section>

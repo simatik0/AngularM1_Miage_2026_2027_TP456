@@ -101,6 +101,10 @@ test("un nouveau morceau n'a pas de pochette par défaut et n'expose jamais ses 
 test("POST /api/tracks enregistre la pochette choisie à l'import", async (t) => {
   const owner = id();
   fakeGridFS(t);
+  stub(t, User, "findById", () => ({
+    select: async () => ({ profileVisibility: "public" }),
+  }));
+  stub(t, Friendship, "find", () => ({ lean: async () => [] }));
   let created;
   stub(t, Track, "create", async (document) => {
     created = document;
@@ -118,6 +122,10 @@ test("POST /api/tracks enregistre la pochette choisie à l'import", async (t) =>
 
 test("POST /api/tracks sans pochette reste possible", async (t) => {
   fakeGridFS(t);
+  stub(t, User, "findById", () => ({
+    select: async () => ({ profileVisibility: "public" }),
+  }));
+  stub(t, Friendship, "find", () => ({ lean: async () => [] }));
   stub(t, Track, "create", async (document) => {
     assert.equal(document.hasCover, undefined);
     return new Track({ ...document, _id: id() });

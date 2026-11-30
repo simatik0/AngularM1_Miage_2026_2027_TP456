@@ -11,6 +11,7 @@ import { Playlist } from "../src/models/Playlist.js";
 import { Friendship } from "../src/models/Friendship.js";
 import { Block } from "../src/models/Block.js";
 import { RevokedToken } from "../src/models/RevokedToken.js";
+import { StudioProject } from "../src/models/StudioProject.js";
 
 let server;
 let base;
@@ -130,6 +131,54 @@ test("GET /api/tracks mélange les imports et les pistes sauvegardées encore ac
     Block.exists = originals.blockExists;
     User.findById = originals.userFindById;
     Friendship.exists = originals.friendshipExists;
+  }
+});
+
+test("GET /api/tracks filtre et pagine la collection sur le serveur", async () => {
+  const userId = new mongoose.Types.ObjectId();
+  const matchingTrack = {
+    _id: new mongoose.Types.ObjectId(),
+    ownerId: userId,
+    title: "Beyoncé Blues",
+    originalName: "beyonce.mp3",
+    mimeType: "audio/mpeg",
+    bpm: 120,
+    createdAt: new Date(),
+  };
+  const otherTrack = {
+    ...matchingTrack,
+    _id: new mongoose.Types.ObjectId(),
+    title: "Jazz",
+  };
+  const originals = {
+    trackFind: Track.find,
+    libraryFind: LibraryEntry.find,
+    favoriteFind: Favorite.find,
+    revokedExists: RevokedToken.exists,
+    userFindById: User.findById,
+  };
+  RevokedToken.exists = async () => null;
+  Track.find = (filter) => findChain(filter.ownerId ? [matchingTrack, otherTrack] : []);
+  LibraryEntry.find = () => findChain([]);
+  Favorite.find = () => findChain([{ trackId: matchingTrack._id }]);
+  User.findById = () => ({ select: async () => ({ name: "Sima", hasProfileImage: false }) });
+
+  try {
+    const response = await fetch(
+      `${base}/api/tracks?q=beyonce&format=MP3&sort=title&favoritesOnly=true&page=1&limit=1`,
+      { headers: { Authorization: `Bearer ${createToken(userId)}` } },
+    );
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.total, 1);
+    assert.equal(body.pages, 1);
+    assert.deepEqual(body.items.map((track) => track.title), ["Beyoncé Blues"]);
+  } finally {
+    Track.find = originals.trackFind;
+    LibraryEntry.find = originals.libraryFind;
+    Favorite.find = originals.favoriteFind;
+    RevokedToken.exists = originals.revokedExists;
+    User.findById = originals.userFindById;
   }
 });
 
@@ -254,6 +303,8 @@ test("GET /api/users/:id garde tous les imports privés sur son propre profil", 
     trackFind: Track.find,
     favoriteFind: Favorite.find,
     libraryFind: LibraryEntry.find,
+    studioProjectFind: StudioProject.find,
+    playlistFind: Playlist.find,
     friendshipCount: Friendship.countDocuments,
   };
   RevokedToken.exists = async () => null;
@@ -266,6 +317,25 @@ test("GET /api/users/:id garde tous les imports privés sur son propre profil", 
   });
   Favorite.find = () => ({ populate: () => ({ lean: async () => [] }) });
   LibraryEntry.find = () => findChain([]);
+  StudioProject.find = (filter) => {
+    assert.deepEqual(filter, { ownerId: userId, visibility: "public" });
+    return findChain([{
+      _id: new mongoose.Types.ObjectId(),
+      name: "Mix public",
+      bpm: 120,
+      visibility: "public",
+      publishedAt: new Date(),
+      tracks: [{}, {}],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }]);
+  };
+  Playlist.find = () => findChain([{
+    _id: new mongoose.Types.ObjectId(),
+    name: "Sélection publique",
+    trackIds: [tracks[0]._id, tracks[1]._id],
+    createdAt: new Date(),
+  }]);
   Friendship.countDocuments = async () => 0;
 
   try {
@@ -276,6 +346,12 @@ test("GET /api/users/:id garde tous les imports privés sur son propre profil", 
     const body = await response.json();
     assert.deepEqual(body.tracks.map((track) => track.title), ["Premier morceau", "Deuxième morceau"]);
     assert.ok(body.tracks.every((track) => track.isOwnedByViewer && track.inLibrary));
+    assert.equal(body.studioProjects.length, 1);
+    assert.equal(body.studioProjects[0].name, "Mix public");
+    assert.equal(body.studioProjects[0].trackCount, 2);
+    assert.equal(body.playlists.length, 1);
+    assert.equal(body.playlists[0].name, "Sélection publique");
+    assert.deepEqual(body.playlists[0].trackIds, tracks.map((track) => String(track._id)));
   } finally {
     RevokedToken.exists = originals.revokedExists;
     Block.exists = originals.blockExists;
@@ -283,6 +359,8 @@ test("GET /api/users/:id garde tous les imports privés sur son propre profil", 
     Track.find = originals.trackFind;
     Favorite.find = originals.favoriteFind;
     LibraryEntry.find = originals.libraryFind;
+    StudioProject.find = originals.studioProjectFind;
+    Playlist.find = originals.playlistFind;
     Friendship.countDocuments = originals.friendshipCount;
   }
 });
