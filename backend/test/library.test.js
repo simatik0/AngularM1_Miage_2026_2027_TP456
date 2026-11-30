@@ -250,7 +250,7 @@ test("PUT /api/playlists/:id/tracks accepte une piste accessible d'un autre aute
     assert.deepEqual(filter, { _id: String(playlistId), ownerId: String(userId) });
     assert.deepEqual(update, { $addToSet: { trackIds: String(trackId) } });
     assert.equal(options.new, true);
-    return { toPublic: () => ({ id: String(playlistId), trackIds: [String(trackId)] }) };
+    return { ownerId: userId, toPublic: () => ({ id: String(playlistId), trackIds: [String(trackId)] }) };
   };
 
   try {
@@ -266,6 +266,7 @@ test("PUT /api/playlists/:id/tracks accepte une piste accessible d'un autre aute
     assert.deepEqual(await response.json(), {
       id: String(playlistId),
       trackIds: [String(trackId)],
+      isOwner: true,
     });
   } finally {
     Track.findById = originals.trackFindById;

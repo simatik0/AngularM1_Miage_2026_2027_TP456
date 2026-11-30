@@ -50,10 +50,24 @@ Le contrat HTTP ne dépend pas du choix de persistance : le backend fourni utili
 | DELETE | `/history/legacy/:trackId` | JWT | `204` supprime une des anciennes écoutes agrégées ; `404` s'il n'en reste aucune |
 | DELETE | `/history/:trackId` | JWT | `204` supprime toutes les écoutes et la position de cette piste pour le compte connecté |
 | DELETE | `/history` | JWT | `204` supprime tout l'historique du compte connecté |
-| GET | `/playlists` | JWT | `200 Playlist[]` appartenant à l'utilisateur |
-| POST | `/playlists` | JWT, `{name}` | `201 Playlist` |
-| PUT | `/playlists/:id/tracks` | JWT, `{trackId,action}` (`add` ou `remove`) | `200 Playlist` ; `add` accepte les morceaux appartenant à l'utilisateur ou lisibles par lui |
-| DELETE | `/playlists/:id` | JWT | `204` |
+| GET | `/playlists` | JWT | `200 Playlist[]` dont l'utilisateur est propriétaire ou collaborateur actif, hors propriétaires bloqués |
+| GET | `/playlists/open?page=1` | JWT, page entière de 1 à 10 000 | `200 {items:[{id,name,owner:{id,name}}],page,hasMore}` : 50 playlists publiques ouvertes au plus par page, hors playlists déjà rejointes et propriétaires bloqués |
+| GET | `/playlists/invitations` | JWT | `200 {id,name,owner:{id,name}}[]` invitations en attente, hors propriétaires bloqués |
+| POST | `/playlists` | JWT, JSON ou multipart `{name,description?,type?,visibility?,cover?}` | `201 Playlist` ; `type` = `personal` (défaut) ou `collaborative` (`400` sinon) ; `visibility` `private` (défaut) ou `public` ; collaborative publique = `open`, privée = `invite` ; couverture JPEG/PNG/WebP 2 Mo max |
+| PUT | `/playlists/:id` | JWT propriétaire, `{name?,description?}` | `200 Playlist` |
+| GET | `/playlists/:id/cover` | JWT, lecteur autorisé | `200` image de couverture ; `404` si absente ou playlist illisible |
+| PUT / DELETE | `/playlists/:id/cover` | JWT propriétaire, multipart `cover` | `200 Playlist` / `200 Playlist` |
+| GET | `/playlists/:id/content` | JWT, propriétaire, collaborateur ou playlist publique | `200 Track[]` dans l'ordre de la playlist, filtrés selon les droits de lecture du demandeur ; `404` pour une playlist privée d'un tiers |
+| GET | `/playlists/:id/suggestions` | JWT, propriétaire ou collaborateur | `200 Track[]` : jusqu'à 10 pistes accessibles absentes de la playlist, parmi les 200 candidates les plus récentes |
+| PUT | `/playlists/:id/collaboration` | JWT propriétaire, `{mode:"none"\|"invite"\|"open"}` | `200 Playlist` ; `open` exige une playlist publique ; `none` retire membres et invitations |
+| GET | `/playlists/:id/members` | JWT, membre, propriétaire ou playlist collaborative publique | `200 {id,name,hasProfileImage,role:"owner"\|"member",status:"member"\|"invited"}[]` ; créateur en premier ; invitations visibles du seul propriétaire ; `404` pour une playlist personnelle |
+| POST | `/playlists/:id/invitations` | JWT propriétaire, `{userId}` | `201 {invited:true}` ; playlist collaborative uniquement et invité ami (`403` sinon) |
+| DELETE | `/playlists/:id/members/:userId` | JWT propriétaire | `204` révoque l'invitation ou retire le collaborateur |
+| POST | `/playlists/:id/join` | JWT, invitation en attente ou playlist ouverte publique | `200 Playlist` ; accepte l'invitation ou rejoint la playlist |
+| DELETE | `/playlists/:id/membership` | JWT, membre ou invité | `204` quitte la playlist ou refuse l'invitation |
+| PUT | `/playlists/:id/tracks` | JWT, `{trackId,action}` (`add` ou `remove`) | `200 Playlist` ; propriétaire : ajout et retrait ; collaborateur : ajout uniquement ; le morceau ajouté doit être lisible par l'auteur de l'ajout |
+| PUT | `/playlists/:id/visibility` | JWT propriétaire, `{visibility:"public"\|"private"}` | `200 Playlist` ; rendre privée une playlist ouverte la passe en mode invitation sans retirer les membres |
+| DELETE | `/playlists/:id` | JWT propriétaire | `204` |
 | GET | `/favorites` | JWT | `200 Track[]` liste des morceaux favoris toujours accessibles avec `favoritedAt` |
 | GET | `/favorites/ids` | JWT | `200 string[]` identifiants des favoris dont le morceau reste accessible |
 | POST | `/favorites/:trackId` | JWT, morceau lisible par l'utilisateur | `201 Favorite` ajoute la musique aux favoris ; avertit le propriétaire lors d'un nouvel ajout par un autre utilisateur ; `404` si absente ou inaccessible |
@@ -148,7 +162,11 @@ plus ancienne. `playlists[]` contient `{id,name,trackIds,createdAt}` ; les IDs d
 pistes privées ou autrement inaccessibles sont filtrés selon les droits du
 visiteur. Les playlists privées ne sont jamais exposées sur un profil public.
 
-`Favorite.visibility` vaut `private` par défaut. Le réglage public du favori ne modifie pas les droits de lecture du morceau lui-même. Une `Playlist` privée inclut `id`, `name`, `trackIds` et `createdAt`.
+`Favorite.visibility` vaut `private` par défaut. Le réglage public du favori ne modifie pas les droits de lecture du morceau lui-même. Une `Playlist` inclut `id`, `name`, `trackIds`, `createdAt`, `visibility`, `ownerId` et `collaboration` (`none`, `invite`, `open`). Les réponses des listes et des modifications incluent aussi `isOwner`. Pour un collaborateur, les identifiants des morceaux inaccessibles sont filtrés ; la route `content` filtre aussi les morceaux inaccessibles au propriétaire. Les morceaux ajoutés à une playlist ne deviennent pas automatiquement accessibles aux autres membres ni ajoutés à leur bibliothèque.
+
+Une invitation doit être acceptée. Seul le propriétaire gère les invitations (aux amis uniquement), les membres, les retraits de morceaux, la visibilité et la suppression. Une `Playlist` inclut aussi `description`, `hasCover`, `type` (`personal` ou `collaborative`, dérivé de `collaboration`) et `memberCount`, ainsi que `isMember` pour un non-propriétaire. Le type et la visibilité sont indépendants. Rendre privée une collaborative publique conserve les membres mais ferme les adhésions libres. `/discover` accepte `type=playlist` (playlists personnelles publiques) et `type=collaborative` (playlists collaboratives publiques) et renvoie des éléments `kind:"playlist"` ; `type=all` n'inclut que les playlists personnelles. Le profil d'un utilisateur expose toutes ses playlists à lui-même (avec `visibility`, `type`, `memberCount`) et seulement les publiques aux autres. Un membre peut quitter la playlist ; une personne bloquée dans un sens ou dans l'autre ne peut pas la rejoindre ou la consulter. Le mode `open` est un choix explicite : la playlist est alors découverte par tous les utilisateurs connectés, même si le profil du propriétaire est privé ; les droits de chaque piste restent inchangés. Les suggestions favorisent le genre puis la tonalité communs aux morceaux accessibles de la playlist, et retiennent les plus récents en cas d'égalité ; pour une playlist vide, elles proposent les pistes accessibles les plus récentes. Elles ne requièrent pas d'analyse automatique audio ni de service tiers.
+
+Erreurs de collaboration : `400` identifiant ou mode invalide ; `401` JWT manquant ou invalide ; `404` playlist, invitation ou utilisateur inconnu ou non autorisé (y compris blocage, accès retiré ou mode incompatible) ; `500` erreur serveur.
 
 Les notifications peuvent être de type `friend_request`, `new_follower`,
 `track_published` ou `track_favorited`. Une notification `track_favorited` est

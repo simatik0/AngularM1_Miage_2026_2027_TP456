@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { User } from '../models/user.model';
+import { PlaylistSummary } from './track.service';
 import { Track } from '../models/track.model';
 import { Page } from '../models/page.model';
 import { StudioProjectSummary } from '../models/studio.model';
@@ -128,7 +129,7 @@ export class SocialService {
       tracks: Track[];
       favorites: Track[];
       studioProjects: StudioProjectSummary[];
-      playlists: Array<{ id: string; name: string; trackIds: string[]; createdAt: string }>;
+      playlists: PlaylistSummary[];
       followersCount: number;
       followingCount: number;
       followStatus: NonNullable<User['followStatus']>;

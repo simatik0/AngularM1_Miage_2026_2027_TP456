@@ -1,6 +1,10 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { TrackCoverComponent } from '../track-cover/track-cover';
+import { PlaylistMembersComponent } from '../playlist-members/playlist-members';
+import { CarouselRowDirective } from './carousel-row.directive';
+import { DialogFocusDirective } from '../../shared/directives/dialog-focus.directive';
+import { TrackService } from '../../shared/services/track.service';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, debounceTime, distinctUntilChanged, forkJoin, map, Observable, of, switchMap, tap } from 'rxjs';
@@ -20,6 +24,7 @@ const DISCOVER_STATE_KEY = 'retrosound.discoverState';
 interface Sections {
   popular: DiscoverPage;
   recent: DiscoverPage;
+  collaborative: DiscoverPage;
 }
 
 /**
@@ -28,12 +33,13 @@ interface Sections {
  * les contenus privés côté serveur.
  */
 @Component({
-  imports: [DatePipe, NgTemplateOutlet, RouterLink, TrackCoverComponent],
+  imports: [DatePipe, NgTemplateOutlet, RouterLink, TrackCoverComponent, PlaylistMembersComponent, DialogFocusDirective, CarouselRowDirective],
   templateUrl: './discover-page.html',
   styleUrl: './discover-page.css',
 })
 export class DiscoverPageComponent {
   private readonly discover = inject(DiscoverService);
+  private readonly tracks = inject(TrackService);
   private readonly favorites = inject(FavoriteService);
   private readonly social = inject(SocialService);
   private readonly renderer = inject(CreationRendererService);
@@ -44,12 +50,16 @@ export class DiscoverPageComponent {
     { value: 'all', label: 'Tout' },
     { value: 'mp3', label: 'MP3' },
     { value: 'studio', label: 'Studio' },
+    { value: 'playlist', label: 'Playlists' },
   ];
 
+  readonly playlistBusy = signal<string | null>(null);
+  readonly membersFor = signal<DiscoverItem | null>(null);
   readonly query = signal('');
   readonly type = signal<DiscoverType>('all');
   readonly popular = signal<DiscoverItem[]>([]);
   readonly recent = signal<DiscoverItem[]>([]);
+  readonly collaborative = signal<DiscoverItem[]>([]);
   readonly total = signal(0);
   readonly popularPage = signal(1);
   readonly popularPages = signal(1);
@@ -69,7 +79,7 @@ export class DiscoverPageComponent {
     this.query().trim() !== '' || this.type() !== 'all' || this.searchMode() === 'people',
   );
   readonly isEmpty = computed(() =>
-    this.searchMode() === 'content' && !this.loading() && !this.error() && this.total() === 0,
+    this.searchMode() === 'content' && !this.loading() && !this.error() && this.total() === 0 && this.collaborative().length === 0,
   );
 
   constructor() {
@@ -127,13 +137,7 @@ export class DiscoverPageComponent {
       }
       this.loading.set(false);
       if (!result.sections) return;
-      this.popular.set(result.sections.popular.items);
-      this.recent.set(result.sections.recent.items);
-      this.total.set(result.sections.recent.total);
-      this.popularPage.set(result.sections.popular.page);
-      this.popularPages.set(result.sections.popular.pages);
-      this.recentPage.set(result.sections.recent.page);
-      this.recentPages.set(result.sections.recent.pages);
+      this.applySections(result.sections);
     });
   }
 
@@ -158,14 +162,26 @@ export class DiscoverPageComponent {
     this.fetch(this.query().trim(), this.type()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe((sections) => {
       this.loading.set(false);
       if (!sections) return;
-      this.popular.set(sections.popular.items);
-      this.recent.set(sections.recent.items);
-      this.total.set(sections.recent.total);
-      this.popularPage.set(sections.popular.page);
-      this.popularPages.set(sections.popular.pages);
-      this.recentPage.set(sections.recent.page);
-      this.recentPages.set(sections.recent.pages);
+      this.applySections(sections);
     });
+  }
+
+  private applySections(sections: Sections): void {
+    this.popular.set(sections.popular.items);
+    this.recent.set(sections.recent.items);
+    this.collaborative.set(sections.collaborative.items);
+    this.total.set(sections.recent.total);
+    this.popularPage.set(sections.popular.page);
+    this.popularPages.set(sections.popular.pages);
+    this.recentPage.set(sections.recent.page);
+    this.recentPages.set(sections.recent.pages);
+  }
+
+  /** Fait défiler une rangée ; au bout de la rangée, charge la page suivante s'il y en a une. */
+  scrollRow(row: HTMLElement, direction: 1 | -1, sort?: 'popular' | 'recent'): void {
+    const atEnd = row.scrollLeft + row.clientWidth >= row.scrollWidth - 8;
+    if (direction === 1 && atEnd && sort) this.loadMore(sort);
+    row.scrollBy({ left: direction * row.clientWidth * 0.85, behavior: 'smooth' });
   }
 
   loadMore(sort: 'popular' | 'recent'): void {
@@ -251,7 +267,7 @@ export class DiscoverPageComponent {
   // ---- Écoute avec le lecteur du site ------------------------------------
 
   isCurrent(item: DiscoverItem): boolean {
-    return this.playback.currentTrack()?.id === toPlayerTrack(item).id;
+    return item.kind !== 'playlist' && this.playback.currentTrack()?.id === toPlayerTrack(item).id;
   }
 
   isPlaying(item: DiscoverItem): boolean {
@@ -263,6 +279,10 @@ export class DiscoverPageComponent {
   }
 
   play(item: DiscoverItem): void {
+    if (item.kind === 'playlist') {
+      this.playPlaylist(item);
+      return;
+    }
     const track = toPlayerTrack(item);
     if (item.kind === 'studio') {
       // Le mix est calculé dans le navigateur, puis lu par le lecteur existant.
@@ -270,6 +290,86 @@ export class DiscoverPageComponent {
     } else {
       this.playback.playOrToggle(track);
     }
+  }
+
+  // ---- Playlists ---------------------------------------------------------
+
+  private playPlaylist(item: DiscoverItem): void {
+    if (this.playlistBusy()) return;
+    this.playlistBusy.set(item.id);
+    this.actionError.set('');
+    this.tracks.playlistContent(item.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (tracks) => {
+        this.playlistBusy.set(null);
+        if (!tracks.length) {
+          this.actionError.set(`« ${item.title} » ne contient aucune piste écoutable.`);
+          return;
+        }
+        this.playback.clearQueue();
+        for (const track of tracks.slice(1)) this.playback.enqueue(track);
+        this.playback.play(tracks[0]);
+      },
+      error: (error: unknown) => {
+        console.error('[DiscoverPage] Lecture de la playlist impossible', error);
+        this.playlistBusy.set(null);
+        this.actionError.set(`Impossible de lire « ${item.title} ».`);
+      },
+    });
+  }
+
+  toggleMembership(item: DiscoverItem): void {
+    if (this.playlistBusy()) return;
+    const joining = !item.isMember;
+    this.playlistBusy.set(item.id);
+    this.actionError.set('');
+    const request: Observable<unknown> = joining ? this.tracks.joinPlaylist(item.id) : this.tracks.leavePlaylist(item.id);
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.playlistBusy.set(null);
+        this.setMembership(item.id, joining);
+      },
+      error: (error: unknown) => {
+        console.error('[DiscoverPage] Adhésion à la playlist impossible', error);
+        this.playlistBusy.set(null);
+        this.actionError.set(joining
+          ? `Impossible de rejoindre « ${item.title} ».`
+          : `Impossible de quitter « ${item.title} ».`);
+      },
+    });
+  }
+
+  showMembers(item: DiscoverItem): void {
+    this.membersFor.set(item);
+  }
+
+  closeMembers(): void {
+    this.membersFor.set(null);
+  }
+
+  membersLeft(): void {
+    const item = this.membersFor();
+    this.membersFor.set(null);
+    if (item) this.setMembership(item.id, false);
+  }
+
+  updateMemberCount(count: number): void {
+    const item = this.membersFor();
+    if (!item || item.memberCount === count) return;
+    const update = (items: DiscoverItem[]) => items.map((entry) =>
+      entry.kind === 'playlist' && entry.id === item.id ? { ...entry, memberCount: count } : entry);
+    this.popular.update(update);
+    this.recent.update(update);
+    this.collaborative.update(update);
+  }
+
+  private setMembership(id: string, member: boolean): void {
+    const update = (items: DiscoverItem[]) => items.map((entry) => {
+      if (entry.kind !== 'playlist' || entry.id !== id) return entry;
+      return { ...entry, isMember: member, memberCount: Math.max(1, (entry.memberCount ?? 1) + (member ? 1 : -1)) };
+    });
+    this.popular.update(update);
+    this.recent.update(update);
+          this.collaborative.update(update);
   }
 
   // ---- Favoris -----------------------------------------------------------
@@ -307,9 +407,13 @@ export class DiscoverPageComponent {
   }
 
   private fetch(q: string, type: DiscoverType): Observable<Sections | null> {
+    const collabType: DiscoverType = type === 'all' || type === 'playlist' ? 'collaborative' : type;
     return forkJoin({
       popular: this.discover.list({ sort: 'popular', type, q, limit: POPULAR_LIMIT }),
       recent: this.discover.list({ sort: 'recent', type, q, limit: RECENT_LIMIT }),
+      collaborative: collabType === 'collaborative'
+        ? this.discover.list({ sort: 'recent', type: collabType, q, limit: RECENT_LIMIT })
+        : of({ items: [], page: 1, limit: RECENT_LIMIT, total: 0, pages: 1 } as DiscoverPage),
     }).pipe(
       map((sections) => sections as Sections | null),
       catchError((error: unknown) => {

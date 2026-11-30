@@ -19,7 +19,7 @@
     <p class="error" role="alert">{{ actionError() }}</p>
   }
   @if (loading()) {
-    <p role="status">Chargement de votre historique…</p>
+    <p class="page-loading" role="status">Chargement de votre historique…</p>
   } @else if (error()) {
     <p class="error" role="alert">{{ error() }}</p>
   } @else if (items().length) {

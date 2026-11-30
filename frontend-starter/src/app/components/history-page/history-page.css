@@ -98,7 +98,7 @@
 }
 
 .history-play {
-  color: #fff;
+  color: var(--on-accent);
   background: var(--accent);
 }
 

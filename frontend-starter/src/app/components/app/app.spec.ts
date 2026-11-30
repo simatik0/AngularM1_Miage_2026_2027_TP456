@@ -97,4 +97,47 @@ describe('En-tête mobile', () => {
     app.hoverNotifications({ pointerType: 'mouse' } as PointerEvent, true);
     expect(app.notificationMenuOpen()).toBe(true);
   });
+
+  it('rend le focus au bouton du menu mobile lorsque Échap masque un lien', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const toggle = root.querySelector<HTMLButtonElement>('.menu-toggle')!;
+    toggle.style.display = 'grid';
+    toggle.click();
+    TestBed.tick();
+    expect(fixture.componentInstance.menuOpen()).toBe(true);
+    root.querySelector<HTMLElement>('.main-nav > a:not(.button)')!.focus();
+    expect(document.activeElement?.matches('.main-nav > a:not(.button)')).toBe(true);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fixture.destroy();
+    root.remove();
+  });
+
+  it('rend le focus au bouton de notifications à la fermeture avec Échap', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector<HTMLButtonElement>('.notification-trigger')!;
+
+    trigger.focus();
+    trigger.click();
+    fixture.detectChanges();
+    const panel = root.querySelector<HTMLElement>('.notification-dropdown')!;
+    const refresh = panel.querySelector<HTMLButtonElement>('button')!;
+    refresh.focus();
+    refresh.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(root.querySelector('.notification-dropdown')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    fixture.destroy();
+    root.remove();
+  });
 });

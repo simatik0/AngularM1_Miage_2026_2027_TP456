@@ -176,11 +176,12 @@ Chaque tâche doit être considérée comme terminée uniquement si :
 - [x] Nom limité à 60 caractères.
 - [x] Playlists privées.
 - [x] Playlist publique (visibilité réglable et affichage sur les profils).
-- [ ] Playlist collaborative.
+- [x] Playlist collaborative (sur invitation ou ouverte publiquement ; ajout de pistes par les collaborateurs).
+- [x] Bouton « Créer une playlist » avec modale (couverture, nom, description, type personnelle/collaborative, visibilité publique/privée).
+- [x] Invitation d'amis et liste des participants des playlists collaboratives.
+- [x] Playlists publiques (personnelles et collaboratives) dans Découvrir ; privées avec cadenas sur son propre profil.
 - [ ] Réorganisation des pistes par glisser-déposer.
-- [ ] Export d'une playlist.
-- [ ] Copie d'une playlist publique.
-- [ ] Suggestions automatiques pour compléter une playlist.
+- [x] Suggestions automatiques pour compléter une playlist (pistes accessibles, genre et tonalité).
 
 ## Interface
 
@@ -702,7 +703,6 @@ permet.
 - [ ] Égaliseur.
 - [ ] Normalisation du volume.
 - [ ] Détection approximative du refrain.
-- [ ] Export de playlist.
 - [ ] PWA installable.
 - [ ] Mode hors ligne.
 - [ ] Statistiques personnelles.

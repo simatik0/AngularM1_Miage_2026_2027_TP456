@@ -4,12 +4,64 @@ import { Page } from '../models/page.model';
 import { Track, TrackAnalysis, TrackMetadata, Visibility } from '../models/track.model';
 import { ResumableUploadService } from './resumable-upload.service';
 
+export type PlaylistType = 'personal' | 'collaborative';
+
 export interface Playlist {
   id: string;
   name: string;
+  description: string;
+  hasCover: boolean;
   trackIds: string[];
   createdAt: string;
   visibility: 'public' | 'private';
+  ownerId: string;
+  collaboration: 'none' | 'invite' | 'open';
+  type: PlaylistType;
+  memberCount: number;
+  isOwner: boolean;
+  isMember?: boolean;
+}
+
+export interface PlaylistSummary {
+  id: string;
+  name: string;
+  description: string;
+  hasCover: boolean;
+  trackIds: string[];
+  createdAt: string;
+  visibility: 'public' | 'private';
+  collaboration: Playlist['collaboration'];
+  type: PlaylistType;
+  memberCount: number;
+  ownerId: string;
+}
+
+export interface NewPlaylist {
+  name: string;
+  description: string;
+  type: PlaylistType;
+  visibility: 'public' | 'private';
+  cover: File | null;
+}
+
+export interface SharedPlaylist {
+  id: string;
+  name: string;
+  owner: { id: string; name: string };
+}
+
+export interface OpenPlaylistPage {
+  items: SharedPlaylist[];
+  page: number;
+  hasMore: boolean;
+}
+
+export interface PlaylistMember {
+  id: string;
+  name: string;
+  status: 'member' | 'invited';
+  role?: 'owner' | 'member';
+  hasProfileImage?: boolean;
 }
 
 export interface TrackListFilters {
@@ -115,8 +167,32 @@ export class TrackService {
     return this.http.get<Playlist[]>('/api/playlists');
   }
 
-  createPlaylist(name: string, visibility: 'public' | 'private' = 'private') {
-    return this.http.post<Playlist>('/api/playlists', { name, visibility });
+  createPlaylist(playlist: NewPlaylist) {
+    const body = new FormData();
+    body.append('name', playlist.name);
+    body.append('description', playlist.description);
+    body.append('type', playlist.type);
+    body.append('visibility', playlist.visibility);
+    if (playlist.cover) body.append('cover', playlist.cover);
+    return this.http.post<Playlist>('/api/playlists', body);
+  }
+
+  playlistCover(id: string) {
+    return this.http.get(`/api/playlists/${id}/cover`, { responseType: 'blob' });
+  }
+
+  updatePlaylist(id: string, fields: { name?: string; description?: string }) {
+    return this.http.put<Playlist>(`/api/playlists/${id}`, fields);
+  }
+
+  updatePlaylistCover(id: string, cover: File) {
+    const body = new FormData();
+    body.append('cover', cover);
+    return this.http.put<Playlist>(`/api/playlists/${id}/cover`, body);
+  }
+
+  deletePlaylistCover(id: string) {
+    return this.http.delete<Playlist>(`/api/playlists/${id}/cover`);
   }
 
   updatePlaylistTrack(playlistId: string, trackId: string, action: 'add' | 'remove') {
@@ -125,6 +201,46 @@ export class TrackService {
 
   updatePlaylistVisibility(playlistId: string, visibility: 'public' | 'private') {
     return this.http.put<Playlist>(`/api/playlists/${playlistId}/visibility`, { visibility });
+  }
+
+  openPlaylists(page = 1) {
+    return this.http.get<OpenPlaylistPage>('/api/playlists/open', { params: { page } });
+  }
+
+  playlistInvitations() {
+    return this.http.get<SharedPlaylist[]>('/api/playlists/invitations');
+  }
+
+  playlistContent(id: string) {
+    return this.http.get<Track[]>(`/api/playlists/${id}/content`);
+  }
+
+  playlistSuggestions(id: string) {
+    return this.http.get<Track[]>(`/api/playlists/${id}/suggestions`);
+  }
+
+  updateCollaboration(id: string, mode: Playlist['collaboration']) {
+    return this.http.put<Playlist>(`/api/playlists/${id}/collaboration`, { mode });
+  }
+
+  playlistMembers(id: string) {
+    return this.http.get<PlaylistMember[]>(`/api/playlists/${id}/members`);
+  }
+
+  inviteToPlaylist(id: string, userId: string) {
+    return this.http.post<{ invited: boolean }>(`/api/playlists/${id}/invitations`, { userId });
+  }
+
+  removePlaylistMember(id: string, userId: string) {
+    return this.http.delete<void>(`/api/playlists/${id}/members/${userId}`);
+  }
+
+  joinPlaylist(id: string) {
+    return this.http.post<Playlist>(`/api/playlists/${id}/join`, {});
+  }
+
+  leavePlaylist(id: string) {
+    return this.http.delete<void>(`/api/playlists/${id}/membership`);
   }
 
   deletePlaylist(id: string) {

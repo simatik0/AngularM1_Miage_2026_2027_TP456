@@ -34,6 +34,13 @@
 .empty-state h2 { margin: 0.5rem 0; font-size: 1.1rem; }
 .empty-state p { color: var(--muted); font-size: 0.8rem; }
 .empty-state a { color: var(--accent-soft); font-size: 0.8rem; }
+.playlist-panel { margin-top: 1rem; padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; }
+.playlist-panel h2, .playlist-panel h3 { margin: 0.5rem 0; }
+.playlist-panel p { color: var(--muted); }
+.playlist-panel form { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; }
+.playlist-panel form label { width: 100%; }
+.playlist-panel form input { flex: 1 1 12rem; }
+.playlist-panel__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0; }
 @media (max-width: 580px) {
   .page-heading { align-items: flex-start; flex-wrap: wrap; }
   .playlist-card__heading { align-items: flex-start; flex-direction: column; }
@@ -95,3 +102,51 @@
 @media (max-width: 580px) {
   .playlist-track { grid-template-columns: 2rem 1.2rem minmax(0, 1fr); }
 }
+.page-heading__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.create-button { display: inline-flex; align-items: center; gap: 0.4rem; }
+.playlist-card__heading > div.playlist-card__identity { display: flex; min-width: 0; align-items: center; gap: 0.75rem; }
+.playlist-card__cover { flex: none; width: 3.6rem; height: 3.6rem; }
+.playlist-card__text { min-width: 0; }
+.playlist-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.playlist-card__heading .playlist-card__description { margin-top: 0.3rem; color: var(--muted); }
+.playlist-badge { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.1rem 0.5rem; color: var(--accent-text); border: 1px solid var(--line); border-radius: 999px; }
+.playlist-badge svg, .icon-button svg, .invite-button svg, .suggestions__toggle svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-button { display: inline-grid; width: 2.35rem; height: 2.35rem; min-height: 2.35rem; padding: 0; place-items: center; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 0.65rem; box-shadow: none; cursor: pointer; }
+.icon-button:hover { background: var(--surface-soft); }
+.invite-button, .action-link { display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none; }
+.playlist-track__cover { width: 2.1rem; height: 2.1rem; }
+.suggestions { margin-top: 0.75rem; border-top: 1px solid var(--line); }
+.suggestions__toggle { display: flex; width: 100%; align-items: center; justify-content: space-between; padding: 0.6rem 0.2rem; color: var(--text); font-weight: 700; background: transparent; border: 0; box-shadow: none; }
+.suggestions__toggle svg { transition: transform 0.2s; }
+.suggestions__toggle svg.is-open { transform: rotate(180deg); }
+.suggestions__list { max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; }
+.suggestions__row { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+.invite-wrap { position: relative; }
+.invite-popover { position: absolute; z-index: 6; top: calc(100% + 0.35rem); right: 0; width: 15rem; max-height: 15rem; padding: 0.3rem; overflow-y: auto; background: var(--surface-solid, var(--surface)); border: 1px solid var(--line); border-radius: 0.6rem; box-shadow: 0 8px 20px var(--shadow); }
+.invite-popover p { margin: 0.4rem; color: var(--muted); font-size: 0.75rem; }
+.invite-popover__row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.2rem 0.4rem; font-size: 0.8rem; }
+.icon-button--small { width: 1.9rem; height: 1.9rem; min-height: 1.9rem; }
+.playlist-more__menu .menu-item { display: block; width: 100%; color: var(--text); text-align: left; justify-content: flex-start; background: transparent; border: 0; box-shadow: none; }
+.playlist-more__menu .delete-button { display: block; justify-content: flex-start; }
+.modal__suggestions summary { cursor: pointer; font-weight: 600; padding: 0.3rem 0; }
+.modal__list--short { max-height: 12rem; }
+.playlist-more__menu .menu-item:hover { background: var(--surface-soft); }
+.modal__list { max-height: 50vh; overflow-y: auto; overscroll-behavior: contain; }
+.modal__search { display: flex; gap: 0.5rem; }
+.modal__search input { flex: 1; }
+.modal__note, .added-label { margin: 0; color: var(--muted); font-size: 0.75rem; }
+.modal__preview app-track-cover { width: 100%; height: 100%; }
+.suggestions__cover { flex: none; width: 2.6rem; height: 2.6rem; }
+.suggestions__title { display: grid; flex: 1; min-width: 0; overflow: hidden; font-size: 0.85rem; text-overflow: ellipsis; white-space: nowrap; }
+.suggestions__title small { overflow: hidden; color: var(--muted); text-overflow: ellipsis; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; padding: 1rem; place-items: center; background: rgb(20 8 3 / 78%); backdrop-filter: blur(8px); }
+.modal { display: grid; gap: 0.5rem; width: min(32rem, 100%); max-height: 92vh; padding: 1.25rem; overflow-y: auto; background: var(--surface-solid, var(--surface)); border: 1px solid var(--line); border-radius: 1rem; box-shadow: 0 20px 50px var(--shadow); }
+.modal h2 { margin: 0 0 0.25rem; }
+.modal fieldset { display: grid; gap: 0.3rem; margin: 0.25rem 0; border: 1px solid var(--line); border-radius: 0.6rem; }
+.modal .choice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0; }
+.modal .choice input { width: auto; min-height: 0; }
+.modal .choice small, .modal__cover small { color: var(--muted); }
+.modal__cover { display: flex; align-items: center; gap: 0.9rem; }
+.modal__preview { display: grid; flex: none; width: 5rem; height: 5rem; place-items: center; overflow: hidden; color: var(--muted); background: var(--surface-soft); border: 1px solid var(--line); border-radius: 0.6rem; }
+.modal__preview img { width: 100%; height: 100%; object-fit: cover; }
+.modal__actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }

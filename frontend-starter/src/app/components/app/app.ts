@@ -38,6 +38,8 @@ export class AppComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly social = inject(SocialService);
   private readonly pageContainer = viewChild<ElementRef<HTMLElement>>('pageContainer');
+  private readonly menuTrigger = viewChild<ElementRef<HTMLButtonElement>>('menuTrigger');
+  private readonly notificationTrigger = viewChild<ElementRef<HTMLButtonElement>>('notificationTrigger');
   private notificationCloseTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
@@ -86,6 +88,9 @@ export class AppComponent {
 
   @HostListener('document:keydown.escape')
   closeMenusOnEscape(): void {
+    if (this.menuOpen() && this.document.activeElement?.matches('.main-nav > a:not(.button)')) {
+      this.menuTrigger()?.nativeElement.focus();
+    }
     this.closeMenus();
   }
 
@@ -109,6 +114,13 @@ export class AppComponent {
     this.notificationPinned.set(true);
     this.notificationMenuOpen.set(true);
     this.loadNotifications();
+  }
+
+  closeNotificationsFromKeyboard(event: Event): void {
+    event.stopPropagation();
+    this.notificationPinned.set(false);
+    this.notificationMenuOpen.set(false);
+    this.notificationTrigger()?.nativeElement.focus();
   }
 
   openNotifications(): void {

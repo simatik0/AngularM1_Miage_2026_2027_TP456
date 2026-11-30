@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, untracked } from '@angular/core';
-import { CoverService } from '../../shared/services/cover.service';
+import { CoverService, PLAYLIST_COVER_PREFIX } from '../../shared/services/cover.service';
 
 /**
  * Pochette d'un morceau : l'image choisie par l'utilisateur, ou le disque
@@ -11,8 +11,8 @@ import { CoverService } from '../../shared/services/cover.service';
     @if (url(); as src) {
       <img [src]="src" [alt]="alt()" loading="lazy" />
     } @else {
-      <span class="fallback" [class.fallback--studio]="kind() === 'studio'" aria-hidden="true">
-        <span class="fallback__label">{{ kind() === 'studio' ? 'ST' : 'RS' }}</span>
+      <span class="fallback" [class.fallback--studio]="kind() === 'studio'" [class.fallback--playlist]="kind() === 'playlist'" aria-hidden="true">
+        <span class="fallback__label">{{ kind() === 'studio' ? 'ST' : kind() === 'playlist' ? 'PL' : 'RS' }}</span>
       </span>
     }
   `,
@@ -25,6 +25,7 @@ import { CoverService } from '../../shared/services/cover.service';
       background: linear-gradient(140deg, #D96B35 0 48%, #C58B52 48%);
     }
     .fallback--studio { background: linear-gradient(140deg, #356B45 0 48%, #4F6D8A 48%); }
+    .fallback--playlist { background: linear-gradient(140deg, #8A4B2A 0 48%, #C58B52 48%); }
     .fallback::before {
       position: absolute;
       top: 50%;
@@ -55,18 +56,23 @@ export class TrackCoverComponent {
 
   readonly trackId = input<string | null>(null);
   readonly hasCover = input<boolean | undefined>(false);
-  readonly kind = input<'track' | 'studio'>('track');
+  readonly kind = input<'track' | 'studio' | 'playlist'>('track');
   readonly title = input('');
 
-  readonly url = computed(() => {
+  private readonly key = computed(() => {
     const id = this.trackId();
+    return id && this.kind() === 'playlist' ? PLAYLIST_COVER_PREFIX + id : id;
+  });
+
+  readonly url = computed(() => {
+    const id = this.key();
     return id && this.hasCover() ? this.covers.urls().get(id) ?? null : null;
   });
   readonly alt = computed(() => (this.title() ? `Pochette de ${this.title()}` : ''));
 
   constructor() {
     effect(() => {
-      const id = this.trackId();
+      const id = this.key();
       if (id && this.hasCover()) untracked(() => this.covers.ensure(id));
     });
   }

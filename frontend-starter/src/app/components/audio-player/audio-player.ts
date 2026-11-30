@@ -1,10 +1,11 @@
 import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { AudioPlaybackService } from '../../shared/services/audio-playback.service';
 import { TrackCoverComponent } from '../track-cover/track-cover';
+import { DialogFocusDirective } from '../../shared/directives/dialog-focus.directive';
 
 @Component({
   selector: 'app-audio-player',
-  imports: [TrackCoverComponent],
+  imports: [TrackCoverComponent, DialogFocusDirective],
   templateUrl: './audio-player.html',
   styleUrl: './audio-player.css',
 })

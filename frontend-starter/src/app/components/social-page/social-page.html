@@ -30,7 +30,7 @@
       </div>
     </div>
     @if (activityLoading()) {
-      <p class="social-empty">Chargement du fil…</p>
+      <p class="page-loading" role="status">Chargement du fil…</p>
     } @else {
       <div class="activity-list">
         @for (item of filteredActivity(); track item.id) {

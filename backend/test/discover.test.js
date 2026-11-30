@@ -8,6 +8,7 @@ import { User } from "../src/models/User.js";
 import { Favorite } from "../src/models/Favorite.js";
 import { RevokedToken } from "../src/models/RevokedToken.js";
 import { StudioProject } from "../src/models/StudioProject.js";
+import { Playlist } from "../src/models/Playlist.js";
 import { StudioFavorite } from "../src/models/StudioFavorite.js";
 import { accentInsensitivePattern, escapeRegex, parseDiscoverQuery, sortDiscoverItems } from "../src/discover-routes.js";
 
@@ -98,7 +99,7 @@ test("les nouveaux morceaux et projets sont privés par défaut", () => {
 
 // ---- GET /api/discover ------------------------------------------------------
 
-function mockDiscoverData(t, { tracks = [], projects = [], trackCounts = [], projectCounts = [], favoriteTrackIds = [], users = [] }) {
+function mockDiscoverData(t, { tracks = [], projects = [], playlists = [], trackCounts = [], projectCounts = [], favoriteTrackIds = [], users = [] }) {
   const calls = { track: [], project: [], user: [] };
   stub(t, Track, "find", (filter) => {
     calls.track.push(filter);
@@ -108,6 +109,7 @@ function mockDiscoverData(t, { tracks = [], projects = [], trackCounts = [], pro
     calls.project.push(filter);
     return chain(projects);
   });
+  stub(t, Playlist, "find", () => chain(playlists));
   stub(t, User, "find", (filter) => {
     calls.user.push(filter);
     return chain(filter.name ? users.filter((u) => filter.name.test(u.name)) : users);
@@ -182,6 +184,12 @@ test("GET /api/discover : tri récent, limite et filtres MP3 / Studio", async (t
   calls.track.length = 0;
   await fetch(`${base}/api/discover?type=studio`, { headers: headers(viewer) });
   assert.equal(calls.track.length, 0, "le filtre Studio n'interroge pas les pistes");
+
+  calls.track.length = 0;
+  calls.project.length = 0;
+  const collaborative = await fetch(`${base}/api/discover?type=collaborative`, { headers: headers(viewer) });
+  assert.equal(collaborative.status, 200);
+  assert.equal(calls.track.length + calls.project.length, 0, "la section collaborative ne contient que des playlists");
 });
 
 test("GET /api/discover recherche par titre ou par nom de l'artiste", async (t) => {

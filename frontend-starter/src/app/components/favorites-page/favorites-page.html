@@ -53,7 +53,7 @@
   }
 
   @if (loading()) {
-    <p role="status">Chargement de vos favoris…</p>
+    <p class="page-loading" role="status">Chargement de vos favoris…</p>
   } @else if (error()) {
     <p class="error" role="alert">{{ error() }}</p>
   } @else if (tracks().length > 0) {

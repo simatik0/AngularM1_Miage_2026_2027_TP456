@@ -87,7 +87,7 @@
   background: rgb(224 36 36 / 10%);
   border: 1px solid rgb(224 36 36 / 20%);
   border-radius: 50%;
-  color: #e02424;
+  color: var(--danger);
   box-shadow: none;
   cursor: pointer;
   transition: transform 0.15s ease, background-color 0.15s ease;
@@ -184,7 +184,7 @@
   width: 2.2rem;
   min-height: 2.2rem;
   padding: 0;
-  color: #F5EBD9;
+  color: var(--on-accent);
   background: var(--accent);
   border: 0;
   border-radius: 50%;
@@ -194,6 +194,7 @@
 }
 
 .track-row__listen:hover {
+  color: #32170B;
   transform: scale(1.08);
   background: var(--accent-bright);
 }

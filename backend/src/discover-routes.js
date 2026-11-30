@@ -5,6 +5,7 @@ import { Favorite } from "./models/Favorite.js";
 import { StudioProject } from "./models/StudioProject.js";
 import { StudioUpload } from "./models/StudioUpload.js";
 import { StudioFavorite } from "./models/StudioFavorite.js";
+import { Playlist } from "./models/Playlist.js";
 import { getAudioBucket } from "./audio-storage.js";
 
 /*
@@ -56,7 +57,7 @@ export function accentInsensitivePattern(value) {
 export function parseDiscoverQuery(query = {}) {
   const type = query.type ?? "all";
   const sort = query.sort ?? "recent";
-  if (!["all", "mp3", "studio"].includes(type)) throw badRequest("Filtre invalide : all, mp3 ou studio");
+  if (!["all", "mp3", "studio", "playlist", "collaborative"].includes(type)) throw badRequest("Filtre invalide : all, mp3, studio, playlist ou collaborative");
   if (!["popular", "recent"].includes(sort)) throw badRequest("Tri invalide : popular ou recent");
   if (query.q !== undefined && typeof query.q !== "string") throw badRequest("Recherche invalide");
   const q = (query.q ?? "").trim();
@@ -123,7 +124,7 @@ async function creatorNames(ownerIds) {
 }
 
 /** Transforme pistes et projets publics en éléments homogènes pour l'interface. */
-async function buildItems({ tracks, projects }, userId) {
+async function buildItems({ tracks, projects, playlists = [] }, userId) {
   const trackIds = tracks.map((track) => track._id);
   const projectIds = projects.map((project) => project._id);
   const [trackCounts, projectCounts, trackFavorites, projectFavorites, names] = await Promise.all([
@@ -131,7 +132,7 @@ async function buildItems({ tracks, projects }, userId) {
     countFavorites(StudioFavorite, "projectId", projectIds),
     favoritesOf(Favorite, "trackId", userId, trackIds),
     favoritesOf(StudioFavorite, "projectId", userId, projectIds),
-    creatorNames([...tracks, ...projects].map((item) => item.ownerId)),
+    creatorNames([...tracks, ...projects, ...playlists].map((item) => item.ownerId)),
   ]);
 
   const creator = (ownerId) => ({
@@ -140,6 +141,28 @@ async function buildItems({ tracks, projects }, userId) {
   });
 
   return [
+    ...playlists.map((playlist) => {
+      const collaborative = (playlist.collaboration ?? "none") !== "none";
+      return {
+        kind: "playlist",
+        id: String(playlist._id),
+        title: playlist.name,
+        creator: creator(playlist.ownerId),
+        format: collaborative ? "Collaborative" : "Playlist",
+        mimeType: null,
+        hasCover: Boolean(playlist.hasCover),
+        trackCount: playlist.trackIds?.length ?? 0,
+        favoriteCount: 0,
+        isFavorite: false,
+        isOwn: String(playlist.ownerId) === String(userId),
+        publishedAt: playlist.createdAt,
+        createdAt: playlist.createdAt,
+        description: playlist.description ?? "",
+        collaborative,
+        memberCount: collaborative ? 1 + (playlist.collaborators?.length ?? 0) : 1,
+        isMember: (playlist.collaborators ?? []).some((id) => String(id) === String(userId)),
+      };
+    }),
     ...tracks.map((track) => ({
       kind: "track",
       id: String(track._id),
@@ -204,30 +227,43 @@ export function registerDiscoverRoutes(app, { auth }) {
 
       let textFilter = {};
       let projectTextFilter = {};
+      let playlistTextFilter = {};
       if (q) {
         const pattern = new RegExp(accentInsensitivePattern(q), "i");
         const creators = await User.find({ name: pattern }).select("_id").lean();
         const creatorIds = creators.map((user) => user._id);
         textFilter = { $or: [{ title: pattern }, { ownerId: { $in: creatorIds } }] };
         projectTextFilter = { $or: [{ name: pattern }, { ownerId: { $in: creatorIds } }] };
+        playlistTextFilter = projectTextFilter;
       }
 
-      const [tracks, projects] = await Promise.all([
-        type === "studio"
+      const [tracks, projects, playlists] = await Promise.all([
+        type === "studio" || type === "playlist" || type === "collaborative"
           ? []
           : Track.find({ visibility: "public", ...textFilter })
             .select("title ownerId mimeType hasCover publishedAt createdAt")
             .sort({ publishedAt: -1, createdAt: -1 })
             .lean(),
-        type === "mp3"
+        type === "mp3" || type === "playlist" || type === "collaborative"
           ? []
           : StudioProject.find({ ...PUBLIC_PROJECT, ...projectTextFilter })
             .select("name ownerId tracks.clipId publishedAt createdAt updatedAt")
             .sort({ publishedAt: -1, createdAt: -1 })
             .lean(),
+        type === "mp3" || type === "studio"
+          ? []
+          : Playlist.find({
+            visibility: "public",
+            // Les playlists collaboratives ont leur propre section et ne sont pas mélangées aux autres contenus.
+            collaboration: type === "collaborative" ? { $nin: ["none", null] } : { $in: ["none", null] },
+            ...playlistTextFilter,
+          })
+            .select("name description hasCover ownerId trackIds collaboration collaborators createdAt")
+            .sort({ createdAt: -1 })
+            .lean(),
       ]);
 
-      const items = sortDiscoverItems(await buildItems({ tracks, projects }, req.auth.sub), sort);
+      const items = sortDiscoverItems(await buildItems({ tracks, projects, playlists }, req.auth.sub), sort);
       console.log(`[discover] ${Math.min(limit, items.length)} élément(s) envoyé(s) sur ${items.length}`);
       return res.json({
         items: hideSmallFavoriteCounts(items.slice((page - 1) * limit, page * limit)),

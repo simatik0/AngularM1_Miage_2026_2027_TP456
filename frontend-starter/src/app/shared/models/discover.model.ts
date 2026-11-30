@@ -1,16 +1,20 @@
 import { Track } from './track.model';
 
-export type DiscoverType = 'all' | 'mp3' | 'studio';
+export type DiscoverType = 'all' | 'mp3' | 'studio' | 'playlist' | 'collaborative';
 export type DiscoverSort = 'popular' | 'recent';
 
-/** Morceau ou création du studio publics, tels que renvoyés par `/api/discover`. */
+/** Morceau, création du studio ou playlist publics, tels que renvoyés par `/api/discover`. */
 export interface DiscoverItem {
-  kind: 'track' | 'studio';
+  kind: 'track' | 'studio' | 'playlist';
   id: string;
   title: string;
   creator: { id: string; name: string };
-  /** « MP3 », « WAV »… pour un morceau, « Studio » pour une création. */
+  /** « MP3 », « WAV »… pour un morceau, « Studio » pour une création, « Playlist » ou « Collaborative ». */
   format: string;
+  description?: string;
+  collaborative?: boolean;
+  memberCount?: number;
+  isMember?: boolean;
   mimeType: string | null;
   hasCover?: boolean;
   trackCount: number | null;

@@ -1,3 +1,4 @@
+<a class="skip-link" href="#main-content">Aller au contenu principal</a>
 <header class="site-header" [class.site-header--guest]="!auth.isAuthenticated()">
   <button class="header-theme-toggle" type="button" (click)="toggleTheme()"
     [attr.aria-label]="theme() === 'dark' ? 'Activer le thème clair' : 'Activer le thème sombre'"
@@ -22,7 +23,7 @@
   <div class="header-actions">
     <nav class="main-nav" id="main-menu" aria-label="Navigation principale" [class.is-menu-open]="menuOpen()">
       @if (auth.isAuthenticated()) {
-        <button class="menu-toggle" type="button" (click)="toggleMenu()"
+        <button #menuTrigger class="menu-toggle" type="button" (click)="toggleMenu()"
           [attr.aria-expanded]="menuOpen()" aria-controls="main-menu" aria-label="Menu de navigation">
           <span aria-hidden="true"></span>
           <span aria-hidden="true"></span>
@@ -37,8 +38,8 @@
         <a routerLink="/social" routerLinkActive="is-active">Communauté</a>
         <div class="notification-menu"
           (pointerenter)="hoverNotifications($event, true)" (pointerleave)="hoverNotifications($event, false)">
-          <button class="notification-trigger" type="button" (click)="toggleNotifications()"
-            [attr.aria-expanded]="notificationMenuOpen()" aria-haspopup="menu"
+          <button #notificationTrigger class="notification-trigger" type="button" (click)="toggleNotifications()"
+            [attr.aria-expanded]="notificationMenuOpen()" aria-controls="notification-dropdown"
             aria-label="Notifications">
             <svg class="notification-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z" />
@@ -49,7 +50,8 @@
             }
           </button>
           @if (notificationMenuOpen()) {
-            <div class="notification-dropdown" role="menu" aria-label="Notifications"
+            <div id="notification-dropdown" class="notification-dropdown" role="region" aria-label="Notifications"
+              (keydown.escape)="closeNotificationsFromKeyboard($event)"
               (pointerenter)="hoverNotifications($event, true)" (pointerleave)="hoverNotifications($event, false)">
               <div class="notification-heading">
                 <strong>Notifications</strong>
@@ -59,8 +61,7 @@
               </div>
               <div class="notification-list">
                 @for (notification of notifications(); track notification.id) {
-                  <article class="notification-item" [class.notification-item--unread]="!notification.read"
-                    (click)="markNotificationRead(notification)">
+                  <article class="notification-item" [class.notification-item--unread]="!notification.read">
                     <div class="notification-avatar" aria-hidden="true">
                       {{ notification.actor?.name?.charAt(0) || '♪' }}
                     </div>
@@ -70,6 +71,11 @@
                         {{ notification.message }}
                       </p>
                       <small>{{ notification.createdAt | date:'dd MMM à HH:mm' }}</small>
+                      @if (!notification.read) {
+                        <button type="button" class="notification-mark-read"
+                          (click)="markNotificationRead(notification)"
+                          [attr.aria-label]="'Marquer comme lue : ' + notification.message">Marquer comme lue</button>
+                      }
                       @if (notification.type === 'friend_request') {
                         <div class="notification-actions" role="presentation">
                           <button type="button" (click)="$event.stopPropagation(); acceptNotification(notification)">Accepter</button>
@@ -113,7 +119,7 @@
   <p class="error" role="alert">{{ auth.sessionError() }}</p>
 }
 
-<main #pageContainer>
+<main id="main-content" #pageContainer tabindex="-1">
   <router-outlet (activate)="animatePage()" />
 </main>
 @if (auth.isAuthenticated()) {

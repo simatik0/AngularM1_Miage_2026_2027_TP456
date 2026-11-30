@@ -5,15 +5,20 @@
       <h1 id="playlists-title">Les playlists<span>.</span></h1>
       <p>Des morceaux réunis pour chaque humeur et chaque moment.</p>
     </div>
-    <button type="button" class="button--refresh" (click)="load()" [disabled]="loading()">
-      <span aria-hidden="true">↻</span> Actualiser
-    </button>
+    <div class="page-heading__actions">
+      <button type="button" class="button--refresh" (click)="load()" [disabled]="loading()">
+        <span aria-hidden="true">↻</span> Actualiser
+      </button>
+      <button type="button" class="create-button" (click)="openCreate()">
+        <span aria-hidden="true">+</span> Créer une playlist
+      </button>
+    </div>
   </header>
 
   @if (success()) { <p class="success" role="status">{{ success() }}</p> }
   @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
   @if (loading()) {
-    <p role="status">Chargement des playlists…</p>
+    <p class="page-loading" role="status">Chargement des playlists…</p>
   } @else if (error()) {
     <p class="error" role="alert">{{ error() }}</p>
   } @else if (playlists().length) {
@@ -21,48 +26,117 @@
       @for (playlist of playlists(); track playlist.id) {
         <article class="playlist-card">
           <header class="playlist-card__heading">
-            <div>
-              <span class="playlist-art" aria-hidden="true"><span>RS</span></span>
-              <h2>{{ playlist.name }}</h2>
-              <p>{{ playlist.trackIds.length }} piste{{ playlist.trackIds.length === 1 ? '' : 's' }}</p>
+            <div class="playlist-card__identity">
+              <app-track-cover class="playlist-card__cover" kind="playlist" [trackId]="playlist.id"
+                [hasCover]="playlist.hasCover" [title]="playlist.name" />
+              <div class="playlist-card__text">
+                <h2>{{ playlist.name }}</h2>
+                <p class="playlist-card__meta">
+                  <span>{{ playlist.trackIds.length }} piste{{ playlist.trackIds.length === 1 ? '' : 's' }}</span>
+                  <span class="playlist-badge" [attr.title]="playlist.visibility === 'private' ? 'Playlist privée' : 'Playlist publique'">
+                    @if (playlist.visibility === 'private') {
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+                      Privée
+                    } @else {
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M4 12h16M12 4a12 12 0 0 1 0 16M12 4a12 12 0 0 0 0 16" /></svg>
+                      Publique
+                    }
+                  </span>
+                  <span class="playlist-badge" [attr.title]="isCollaborative(playlist) ? 'Playlist collaborative' : 'Playlist personnelle'">
+                    @if (isCollaborative(playlist)) {
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14a6 6 0 0 1 3.5 6" /></svg>
+                      Collaborative · {{ playlist.memberCount || 1 }}
+                    } @else { Personnelle }
+                  </span>
+                </p>
+                @if (playlist.description) { <p class="playlist-card__description">{{ playlist.description }}</p> }
+              </div>
             </div>
             <div class="playlist-card__actions">
-              <label class="playlist-visibility">
-                <span>Visibilité</span>
-                <select [value]="playlist.visibility"
-                  (change)="changeVisibility(playlist, $any($event.target).value)">
-                  <option value="private">Privée</option>
-                  <option value="public">Publique</option>
-                </select>
-              </label>
               <button type="button" class="button--ghost playlist-play-button" (click)="playPlaylist(playlist)" [disabled]="!tracksFor(playlist).length">
                 Lire la playlist
               </button>
-              <details class="playlist-more">
-                <summary class="button--ghost" [attr.aria-label]="'Options pour la playlist ' + playlist.name" title="Options de la playlist">⋯</summary>
-                <div class="playlist-more__menu">
-                  <button type="button" class="delete-button" (click)="deletePlaylist(playlist)">Supprimer</button>
+              @if (playlist.isOwner || isCollaborative(playlist)) {
+                <button type="button" class="button--ghost playlist-play-button" (click)="openAddSounds(playlist)">Ajouter des sons</button>
+              }
+              @if (playlist.isOwner && isCollaborative(playlist)) {
+                <div class="invite-wrap">
+                  @if (justCreatedId() === playlist.id) {
+                    <button type="button" class="button--ghost invite-button" (click)="openInvite(playlist)" [disabled]="inviteLoading()"
+                      [attr.aria-expanded]="inviteFor() === playlist.id">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM3 20a7 7 0 0 1 14 0M19 8v6M16 11h6" /></svg>
+                      Inviter des amis
+                    </button>
+                  } @else {
+                    <button type="button" class="icon-button" (click)="openInvite(playlist)" [disabled]="inviteLoading()"
+                      [attr.aria-expanded]="inviteFor() === playlist.id"
+                      title="Inviter des amis" aria-label="Inviter des amis">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM3 20a7 7 0 0 1 14 0M19 8v6M16 11h6" /></svg>
+                    </button>
+                  }
+                  @if (inviteFor() === playlist.id) {
+                    <div class="invite-popover" role="dialog" [attr.aria-label]="'Inviter des amis à ' + playlist.name">
+                      @for (friend of availableFriends(); track friend.id) {
+                        <div class="invite-popover__row">
+                          <span>{{ friend.name }}</span>
+                          <button type="button" class="icon-button icon-button--small" (click)="invite(playlist, friend)" [disabled]="busy()"
+                            [attr.title]="'Inviter ' + friend.name" [attr.aria-label]="'Inviter ' + friend.name">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                          </button>
+                        </div>
+                      } @empty {
+                        <p>{{ friends().length ? 'Tous vos amis sont déjà dans la playlist ou invités.' : 'Vous n’avez pas encore d’amis à inviter.' }}</p>
+                      }
+                    </div>
+                  }
                 </div>
-              </details>
+              }
+              @if (playlist.isOwner || isCollaborative(playlist)) {
+                <details class="playlist-more">
+                  <summary class="button--ghost" [attr.aria-label]="'Options pour la playlist ' + playlist.name" title="Options de la playlist">⋯</summary>
+                  <div class="playlist-more__menu">
+                    @if (isCollaborative(playlist)) {
+                      <button type="button" class="menu-item" [attr.aria-expanded]="membersOpen() === playlist.id"
+                        (click)="closeMenu($event); toggleMembers(playlist)">
+                        {{ membersOpen() === playlist.id ? 'Masquer les participants' : 'Participants' }}@if (playlist.memberCount) { ({{ playlist.memberCount }}) }
+                      </button>
+                    }
+                    @if (playlist.isOwner) {
+                      <button type="button" class="menu-item" (click)="closeMenu($event); openSettings(playlist)">Réglages de la playlist</button>
+                      <button type="button" class="delete-button" (click)="deletePlaylist(playlist)">Supprimer</button>
+                    }
+                  </div>
+                </details>
+              }
             </div>
           </header>
+
+          @if (membersOpen() === playlist.id) {
+            <section class="playlist-panel">
+              <app-playlist-members [playlistId]="playlist.id" [isOwner]="!!playlist.isOwner" [isMember]="!playlist.isOwner"
+                [refreshKey]="membersRefresh()" (countChange)="updateMemberCount(playlist, $event)" (left)="leftPlaylist(playlist)" />
+            </section>
+          }
+
           @if (tracksFor(playlist).length) {
             <ul>
               @for (track of tracksFor(playlist); track track.id) {
                 <li>
                   <button type="button" class="playlist-track" (click)="play(track)">
-                    <span class="playlist-track__art" aria-hidden="true"><span>RS</span></span>
+                    <app-track-cover class="playlist-track__cover" [trackId]="track.id" [hasCover]="track.hasCover" [title]="track.title" />
                     <span aria-hidden="true">▶</span>
                     <span>{{ track.title }}</span>
                     <small>{{ track.originalName }}</small>
                   </button>
-                  <button type="button" class="remove-button" (click)="removeTrack(playlist, track)"
-                    [attr.aria-label]="'Retirer ' + track.title + ' de ' + playlist.name">×</button>
+                  @if (playlist.isOwner) {
+                    <button type="button" class="remove-button" (click)="removeTrack(playlist, track)"
+                      [attr.aria-label]="'Retirer ' + track.title + ' de ' + playlist.name">×</button>
+                  }
                 </li>
               }
             </ul>
           } @else {
-            <p class="empty-playlist">Cette playlist est encore vide.</p>
+            <p class="empty-playlist">Cette playlist est vide. Ajoutez des sons depuis la bibliothèque ou les suggestions.</p>
           }
         </article>
       }
@@ -71,8 +145,182 @@
     <div class="empty-state">
       <span aria-hidden="true">♫</span>
       <h2>Aucune sélection pour le moment</h2>
-      <p>Depuis la bibliothèque, faites un clic droit sur une piste pour l’ajouter à une playlist.</p>
-      <a routerLink="/tracks">Aller à la bibliothèque</a>
+      <p>Créez votre première playlist, personnelle ou collaborative.</p>
+      <button type="button" class="create-button" (click)="openCreate()">Créer une playlist</button>
+    </div>
+  }
+  @if (!loading() && !error()) {
+    <section class="playlist-panel" aria-labelledby="playlist-invitations-title">
+      <h2 id="playlist-invitations-title">Invitations</h2>
+      @for (playlist of invitations(); track playlist.id) {
+        <div class="playlist-panel__row">
+          <span>{{ playlist.name }} · {{ playlist.owner.name }}</span>
+          <div>
+            <button type="button" (click)="join(playlist)" [disabled]="busy()">Accepter</button>
+            <button type="button" class="button--ghost" (click)="leave(playlist.id)" [disabled]="busy()">Refuser</button>
+          </div>
+        </div>
+      } @empty { <p>Aucune invitation en attente.</p> }
+    </section>
+    <section class="playlist-panel" aria-labelledby="open-playlists-title">
+      <h2 id="open-playlists-title">Playlists collaboratives ouvertes</h2>
+      @for (playlist of openPlaylists(); track playlist.id) {
+        <div class="playlist-panel__row">
+          <span>{{ playlist.name }} · {{ playlist.owner.name }}</span>
+          <button type="button" (click)="join(playlist)" [disabled]="busy()">Rejoindre</button>
+        </div>
+      } @empty { <p>{{ openHasMore() ? 'Aucune playlist accessible sur cette page.' : 'Aucune playlist ouverte disponible.' }}</p> }
+      @if (openHasMore()) {
+        <button type="button" class="button--ghost" (click)="loadMoreOpen()" [disabled]="busy()">Voir plus de playlists</button>
+      }
+    </section>
+  }
+
+  @if (createOpen()) {
+    <div class="modal-backdrop" (click)="closeCreate()">
+      <form class="modal" role="dialog" aria-modal="true" aria-labelledby="create-title" tabindex="-1"
+        appDialogFocus (dialogClose)="closeCreate()" [formGroup]="createForm" (ngSubmit)="submitCreate()"
+        (click)="$event.stopPropagation()">
+        <h2 id="create-title">Créer une playlist</h2>
+
+        <div class="modal__cover">
+          <span class="modal__preview">
+            @if (coverPreview(); as preview) { <img [src]="preview" alt="Aperçu de la pochette choisie" /> } @else { <span aria-hidden="true">♫</span> }
+          </span>
+          <div>
+            <button type="button" class="button--ghost" (click)="coverInput.click()">Choisir une photo</button>
+            <input #coverInput class="visually-hidden" type="file" tabindex="-1" aria-label="Photo de couverture"
+              accept="image/jpeg,image/png,image/webp" (change)="chooseCover($event)" />
+            @if (coverFile()) { <button type="button" class="button--ghost" (click)="clearCover()">Retirer</button> }
+            <small>JPEG, PNG ou WebP, 2 Mo maximum. Facultatif.</small>
+            @if (coverError()) { <p class="error" role="alert">{{ coverError() }}</p> }
+          </div>
+        </div>
+
+        <label for="playlist-name">Nom de la playlist</label>
+        <input id="playlist-name" formControlName="name" maxlength="60" autocomplete="off" />
+        @if (createForm.controls.name.touched && createForm.controls.name.invalid) {
+          <p class="error" role="alert">Le nom est obligatoire (60 caractères maximum).</p>
+        }
+
+        <label for="playlist-description">Description</label>
+        <textarea id="playlist-description" formControlName="description" rows="3" maxlength="300"></textarea>
+
+        <fieldset>
+          <legend>Type</legend>
+          <label class="choice"><input type="radio" formControlName="type" value="personal" /> Personnelle <small>vous seul modifiez le contenu</small></label>
+          <label class="choice"><input type="radio" formControlName="type" value="collaborative" /> Collaborative <small>des participants peuvent ajouter des sons</small></label>
+        </fieldset>
+        <fieldset>
+          <legend>Visibilité</legend>
+          <label class="choice"><input type="radio" formControlName="visibility" value="public" /> Publique <small>visible dans Découvrir et sur votre profil</small></label>
+          <label class="choice"><input type="radio" formControlName="visibility" value="private" /> Privée <small>visible par vous{{ createForm.controls.type.value === 'collaborative' ? ' et vos invités' : ' seulement' }}</small></label>
+        </fieldset>
+
+        @if (createError()) { <p class="error" role="alert">{{ createError() }}</p> }
+        <div class="modal__actions">
+          <button type="button" class="button--ghost" (click)="closeCreate()" [disabled]="creating()">Annuler</button>
+          <button type="submit" [disabled]="creating()">{{ creating() ? 'Création…' : 'Créer' }}</button>
+        </div>
+      </form>
+    </div>
+  }
+
+  @if (addSoundsPlaylist(); as target) {
+    <div class="modal-backdrop" (click)="closeAddSounds()">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="add-sounds-title" tabindex="-1"
+        appDialogFocus (dialogClose)="closeAddSounds()" (click)="$event.stopPropagation()">
+        <h2 id="add-sounds-title">Ajouter des sons à « {{ target.name }} »</h2>
+        <details class="modal__suggestions" open>
+          <summary>Suggestions</summary>
+          <div class="modal__list modal__list--short">
+            @if (suggestionsLoading()) {
+              <p role="status">Chargement des suggestions…</p>
+            } @else {
+              @for (track of suggestionList(); track track.id) {
+                <div class="suggestions__row">
+                  <app-track-cover class="suggestions__cover" [trackId]="track.id" [hasCover]="track.hasCover" [title]="track.title" />
+                  <span class="suggestions__title">{{ track.title }}<small>{{ track.originalName }}</small></span>
+                  <button type="button" (click)="addSuggestion(target, track)" [disabled]="busy()"
+                    [attr.aria-label]="'Ajouter ' + track.title + ' à ' + target.name">Ajouter</button>
+                </div>
+              } @empty { <p>Aucune suggestion disponible pour le moment.</p> }
+            }
+          </div>
+        </details>
+        <form class="modal__search" (submit)="searchLibrary($event, searchInput.value)">
+          <input #searchInput type="search" maxlength="80" placeholder="Rechercher dans ma bibliothèque" aria-label="Rechercher dans ma bibliothèque" />
+          <button type="submit" class="button--ghost" [disabled]="libraryLoading()">Rechercher</button>
+        </form>
+        <div class="modal__list">
+          @for (track of library(); track track.id) {
+            <div class="suggestions__row">
+              <app-track-cover class="suggestions__cover" [trackId]="track.id" [hasCover]="track.hasCover" [title]="track.title" />
+              <span class="suggestions__title">{{ track.title }}<small>{{ track.originalName }}</small></span>
+              @if (hasTrack(target, track)) {
+                <small class="added-label">Ajouté</small>
+              } @else {
+                <button type="button" (click)="addSound(target, track)" [disabled]="busy()"
+                  [attr.aria-label]="'Ajouter ' + track.title + ' à ' + target.name">Ajouter</button>
+              }
+            </div>
+          } @empty {
+            <p role="status">{{ libraryLoading() ? 'Chargement de la bibliothèque…' : 'Aucun son dans votre bibliothèque.' }}</p>
+          }
+          @if (libraryHasMore()) {
+            <button type="button" class="button--ghost" (click)="loadLibrary(libraryPage() + 1)" [disabled]="libraryLoading()">Voir plus</button>
+          }
+        </div>
+        <div class="modal__actions">
+          <a class="button--ghost action-link" routerLink="/tracks" (click)="closeAddSounds()">Importer un nouveau son</a>
+          <button type="button" (click)="closeAddSounds()">Fermer</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (settingsPlaylist(); as target) {
+    <div class="modal-backdrop" (click)="closeSettings()">
+      <form class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1"
+        appDialogFocus (dialogClose)="closeSettings()" [formGroup]="settingsForm" (ngSubmit)="saveSettings()"
+        (click)="$event.stopPropagation()">
+        <h2 id="settings-title">Réglages de la playlist</h2>
+        <div class="modal__cover">
+          <span class="modal__preview">
+            @if (coverPreview(); as preview) {
+              <img [src]="preview" alt="Aperçu de la nouvelle pochette" />
+            } @else if (target.hasCover && !removeCover()) {
+              <app-track-cover kind="playlist" [trackId]="target.id" [hasCover]="true" [title]="target.name" />
+            } @else { <span aria-hidden="true">♫</span> }
+          </span>
+          <div>
+            <button type="button" class="button--ghost" (click)="settingsCover.click()">Changer la photo</button>
+            <input #settingsCover class="visually-hidden" type="file" tabindex="-1" aria-label="Photo de couverture"
+              accept="image/jpeg,image/png,image/webp" (change)="chooseCover($event)" />
+            @if (coverFile() || (target.hasCover && !removeCover())) { <button type="button" class="button--ghost" (click)="dropCover()">Retirer</button> }
+            <small>JPEG, PNG ou WebP, 2 Mo maximum.</small>
+            @if (coverError()) { <p class="error" role="alert">{{ coverError() }}</p> }
+          </div>
+        </div>
+        <label for="settings-name">Nom de la playlist</label>
+        <input id="settings-name" formControlName="name" maxlength="60" autocomplete="off" />
+        @if (settingsForm.controls.name.touched && settingsForm.controls.name.invalid) {
+          <p class="error" role="alert">Le nom est obligatoire (60 caractères maximum).</p>
+        }
+        <label for="settings-description">Description</label>
+        <textarea id="settings-description" formControlName="description" rows="3" maxlength="300"></textarea>
+        <fieldset>
+          <legend>Visibilité</legend>
+          <label class="choice"><input type="radio" formControlName="visibility" value="public" /> Publique <small>visible dans Découvrir et sur votre profil</small></label>
+          <label class="choice"><input type="radio" formControlName="visibility" value="private" /> Privée <small>{{ isCollaborative(target) ? 'les participants actuels gardent leur accès, sans nouvelle adhésion libre' : 'visible par vous seulement' }}</small></label>
+        </fieldset>
+        <p class="modal__note">Type : {{ isCollaborative(target) ? 'collaborative' : 'personnelle' }} (non modifiable).</p>
+        @if (settingsError()) { <p class="error" role="alert">{{ settingsError() }}</p> }
+        <div class="modal__actions">
+          <button type="button" class="button--ghost" (click)="closeSettings()" [disabled]="saving()">Annuler</button>
+          <button type="submit" [disabled]="saving()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
+        </div>
+      </form>
     </div>
   }
 </section>
