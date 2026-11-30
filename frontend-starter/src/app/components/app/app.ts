@@ -1,9 +1,9 @@
-import { Component, DestroyRef, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, effect, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { interval } from 'rxjs';
+import { Router, NavigationEnd, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter, interval } from 'rxjs';
 import { AuthService } from '../../shared/services/auth.service';
 import { AudioPlayerComponent } from '../audio-player/audio-player';
 import { SocialNotification, SocialService } from '../../shared/services/social.service';
@@ -27,6 +27,7 @@ export class AppComponent {
   readonly auth = inject(AuthService);
   readonly logoutError = signal('');
   readonly notificationMenuOpen = signal(false);
+  readonly menuOpen = signal(false);
   readonly notificationPinned = signal(false);
   readonly notifications = signal<SocialNotification[]>([]);
   readonly unreadCount = signal(0);
@@ -58,6 +59,41 @@ export class AppComponent {
     ).subscribe(() => {
       if (this.auth.isAuthenticated()) this.loadNotifications();
     });
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(() => this.closeMenus());
+  }
+
+  toggleMenu(): void {
+    this.menuOpen.update((open) => !open);
+  }
+
+  closeMenus(): void {
+    this.menuOpen.set(false);
+    this.notificationPinned.set(false);
+    this.notificationMenuOpen.set(false);
+  }
+
+  /** Ferme les menus d'en-tête quand on touche ailleurs ou qu'on appuie sur Échap. */
+  @HostListener('document:click', ['$event'])
+  closeMenusOnOutsideClick(event: Event): void {
+    if (!this.menuOpen() && !this.notificationMenuOpen()) return;
+    const target = event.target as Element | null;
+    if (!target?.isConnected || target.closest('.site-header')) return;
+    this.closeMenus();
+  }
+
+  @HostListener('document:keydown.escape')
+  closeMenusOnEscape(): void {
+    this.closeMenus();
+  }
+
+  /** Au toucher, le survol n'existe pas : seul le clic ouvre les notifications. */
+  hoverNotifications(event: PointerEvent, open: boolean): void {
+    if (event.pointerType !== 'mouse') return;
+    if (open) this.openNotifications();
+    else this.closeNotifications();
   }
 
   toggleTheme(): void {
@@ -89,13 +125,6 @@ export class AppComponent {
       if (!this.notificationPinned()) this.notificationMenuOpen.set(false);
       this.notificationCloseTimer = undefined;
     }, 350);
-  }
-
-  keepNotificationsOpen(): void {
-    if (this.notificationCloseTimer) {
-      clearTimeout(this.notificationCloseTimer);
-      this.notificationCloseTimer = undefined;
-    }
   }
 
   loadNotifications(): void {

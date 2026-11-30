@@ -49,3 +49,52 @@ describe('Thème du site', () => {
     expect(document.documentElement.dataset['theme']).toBe('light');
   });
 });
+
+describe('En-tête mobile', () => {
+  beforeEach(() => {
+    sessionStorage.setItem('gpc_token', 'test-token');
+    TestBed.configureTestingModule({
+      imports: [AppComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+  });
+
+  afterEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  it('ouvre le menu avec le bouton, le ferme avec Échap et au clic à l’extérieur', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const toggle = root.querySelector('.menu-toggle') as HTMLButtonElement;
+    const nav = root.querySelector('.main-nav') as HTMLElement;
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(nav.classList.contains('is-menu-open')).toBe(true);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(nav.classList.contains('is-menu-open')).toBe(false);
+
+    toggle.click();
+    fixture.detectChanges();
+    document.body.click();
+    fixture.detectChanges();
+    expect(nav.classList.contains('is-menu-open')).toBe(false);
+  });
+
+  it('n’ouvre les notifications au survol qu’avec une souris, pas au toucher', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    const app = fixture.componentInstance;
+
+    app.hoverNotifications({ pointerType: 'touch' } as PointerEvent, true);
+    expect(app.notificationMenuOpen()).toBe(false);
+
+    app.hoverNotifications({ pointerType: 'mouse' } as PointerEvent, true);
+    expect(app.notificationMenuOpen()).toBe(true);
+  });
+});

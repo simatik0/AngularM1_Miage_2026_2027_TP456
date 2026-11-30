@@ -1,14 +1,4 @@
 <section class="instagram-profile">
-  @if (!isOwnProfile()) {
-    <div class="profile-navigation">
-      <a class="profile-back-button" [routerLink]="['/discover']" aria-label="Retour à Découvrir">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="9"></circle>
-          <path d="M14.5 8.5 10 12l4.5 3.5M10 12h7"></path>
-        </svg>
-      </a>
-    </div>
-  }
   @if (viewedUser(); as user) {
     <header class="profile-header">
       <div class="profile-avatar-wrap">
@@ -42,15 +32,23 @@
             <button class="settings-button" type="button" (click)="openSettings()"
               aria-label="Paramètres du compte">⚙</button>
           } @else {
-            <div class="profile-more-actions">
-              <button class="profile-more-button" type="button" (click)="toggleMoreMenu()"
-                [attr.aria-expanded]="moreMenuOpen()" aria-label="Plus d’options">···</button>
-              @if (moreMenuOpen()) {
-                <div class="profile-more-menu" role="menu">
-                  <button type="button" role="menuitem" [disabled]="blocking()"
-                    (click)="blockProfile(user)">Bloquer {{ user.name }}</button>
-                </div>
-              }
+            <div class="profile-name-actions">
+              <a class="profile-back-button" [routerLink]="['/discover']" aria-label="Retour à Découvrir">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path d="M14.5 8.5 10 12l4.5 3.5M10 12h7"></path>
+                </svg>
+              </a>
+              <div class="profile-more-actions">
+                <button class="profile-more-button" type="button" (click)="toggleMoreMenu()"
+                  [attr.aria-expanded]="moreMenuOpen()" aria-label="Plus d’options">···</button>
+                @if (moreMenuOpen()) {
+                  <div class="profile-more-menu" role="menu">
+                    <button type="button" role="menuitem" [disabled]="blocking()"
+                      (click)="blockProfile(user)">Bloquer {{ user.name }}</button>
+                  </div>
+                }
+              </div>
             </div>
           }
         </div>
