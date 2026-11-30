@@ -5,19 +5,22 @@ import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, Validatio
 import { finalize, Observable, Subscription } from 'rxjs';
 import { AuthService } from '../../shared/services/auth.service';
 import { SocialService } from '../../shared/services/social.service';
-import { TrackService } from '../../shared/services/track.service';
+import { PlaylistSummary, TrackService } from '../../shared/services/track.service';
 import { FavoriteService } from '../../shared/services/favorite.service';
 import { AudioPlaybackService } from '../../shared/services/audio-playback.service';
 import { StudioService } from '../../shared/services/studio.service';
 import { Track } from '../../shared/models/track.model';
 import { StudioProjectSummary } from '../../shared/models/studio.model';
 import { User } from '../../shared/models/user.model';
+import { TrackCoverComponent } from '../track-cover/track-cover';
+import { DialogFocusDirective } from '../../shared/directives/dialog-focus.directive';
+import { KeyboardTabsDirective } from '../../shared/directives/keyboard-tabs.directive';
 
 type ProfileView = User & {
   tracks?: Track[];
   favorites?: Track[];
   studioProjects?: StudioProjectSummary[];
-  playlists?: Array<{ id: string; name: string; trackIds: string[]; createdAt: string }>;
+  playlists?: PlaylistSummary[];
   followersCount?: number;
   followingCount?: number;
 };
@@ -37,7 +40,7 @@ function trimmedMinLength(minimumLength: number): ValidatorFn {
 }
 
 @Component({
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, DialogFocusDirective, KeyboardTabsDirective, TrackCoverComponent],
   templateUrl: './profile-page.html',
   styleUrl: './profile-page.css',
 })
@@ -86,6 +89,7 @@ export class ProfilePageComponent {
   readonly unfollowConfirmation = signal<User | null>(null);
   readonly relationPending = signal<string | null>(null);
   private readonly imageInput = viewChild<ElementRef<HTMLInputElement>>('imageInput');
+  private readonly avatarMenuButton = viewChild<ElementRef<HTMLButtonElement>>('avatarMenuButton');
   readonly form = new FormGroup({
     name: new FormControl('', {
       nonNullable: true,
@@ -442,6 +446,7 @@ export class ProfilePageComponent {
   }
 
   openAvatarPreview(): void {
+    this.avatarMenuButton()?.nativeElement.focus();
     this.avatarMenuOpen.set(false);
     this.avatarPreviewOpen.set(true);
   }

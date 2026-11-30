@@ -167,7 +167,7 @@
       <div [attr.aria-busy]="loading()">
         @if (trackActionError()) { <p class="error" role="alert">{{ trackActionError() }}</p> }
         @if (loading()) {
-          <p role="status">Chargement des pistes…</p>
+          <p class="page-loading" role="status">Chargement des pistes…</p>
         } @else if (listError()) {
           <p class="error" role="alert">{{ listError() }}</p>
         } @else {
@@ -206,6 +206,7 @@
                     [disabled]="audioLoading() && currentTrack()?.id === track.id"
                     [attr.aria-label]="currentTrack()?.id === track.id && isPlaying() ? 'Mettre en pause' : 'Lire ' + track.title">{{ currentTrack()?.id === track.id && isPlaying() ? 'II' : '▶' }}</button>
                   <button class="track-row__more" type="button" (click)="showTrackMenu($event, track)"
+                    [attr.aria-expanded]="trackMenu()?.id === track.id"
                     [attr.aria-label]="'Options pour ' + track.title">⋯</button>
                 </div>
                 @if (track.key || track.tuning || track.genre || track.level) {
@@ -278,28 +279,29 @@
 </section>
 
 @if (trackMenu(); as track) {
-  <div class="track-context-menu" role="menu" [style.left.px]="trackMenuX()" [style.top.px]="trackMenuY()">
+  <div class="track-context-menu" role="group" [attr.aria-label]="'Options pour ' + track.title"
+    [style.left.px]="trackMenuX()" [style.top.px]="trackMenuY()" (keydown.escape)="closeTrackMenu(true)">
     <strong>{{ track.title }}</strong>
-    <button type="button" role="menuitem" (click)="play(track); closeTrackMenu()">Lire</button>
-    <button type="button" role="menuitem" (click)="enqueue(track); closeTrackMenu()">Ajouter à la file</button>
-    <button type="button" role="menuitem" (click)="pickNewCover(track)">{{ track.hasCover ? 'Changer la pochette…' : 'Ajouter une pochette…' }}</button>
+    <button type="button" (click)="play(track); closeTrackMenu()">Lire</button>
+    <button type="button" (click)="enqueue(track); closeTrackMenu()">Ajouter à la file</button>
+    <button type="button" (click)="pickNewCover(track)">{{ track.hasCover ? 'Changer la pochette…' : 'Ajouter une pochette…' }}</button>
     @if (track.hasCover) {
-      <button type="button" role="menuitem" (click)="removeCover(track)">Retirer la pochette</button>
+      <button type="button" (click)="removeCover(track)">Retirer la pochette</button>
     }
     <details class="playlist-submenu">
       <summary>Ajouter à une playlist <span aria-hidden="true">›</span></summary>
       <div class="playlist-submenu__items">
         @for (playlist of playlists(); track playlist.id) {
-          <button type="button" role="menuitem" (click)="addTrackToPlaylist(playlist.id, track)">{{ playlist.name }}</button>
+          <button type="button" (click)="addTrackToPlaylist(playlist.id, track)">{{ playlist.name }}</button>
         } @empty {
           <small>Aucune playlist existante.</small>
         }
-        <button type="button" role="menuitem" class="create-playlist-option" (click)="openPlaylistDialog(track)">＋ Créer une playlist…</button>
+        <button type="button" class="create-playlist-option" (click)="openPlaylistDialog(track)">＋ Créer une playlist…</button>
         @if (playlistError()) { <p class="error" role="alert">{{ playlistError() }}</p> }
       </div>
     </details>
     @if (track.isOwnedByViewer !== false) {
-      <button type="button" role="menuitem" class="track-menu-delete"
+      <button type="button" class="track-menu-delete"
         [disabled]="deletingTrackId() !== null" (click)="delete(track); closeTrackMenu()">
         {{ deletingTrackId() === track.id ? 'Suppression…' : 'Supprimer' }}
       </button>
@@ -310,7 +312,7 @@
 @if (playlistDialogOpen()) {
   <div class="playlist-dialog-backdrop" (click)="closePlaylistDialog()">
     <section class="playlist-dialog" role="dialog" aria-modal="true" aria-labelledby="create-playlist-title"
-      (click)="$event.stopPropagation()" (keydown.escape)="closePlaylistDialog()">
+      tabindex="-1" appDialogFocus (dialogClose)="closePlaylistDialog()" (click)="$event.stopPropagation()">
       <button type="button" class="playlist-dialog__close" aria-label="Fermer" (click)="closePlaylistDialog()">×</button>
       <p class="eyebrow">NOUVELLE SÉLECTION</p>
       <h2 id="create-playlist-title">Créer une playlist</h2>

@@ -1,0 +1,17 @@
+:host { display: block; }
+.members h3 { margin: 0 0 0.5rem; font-size: 0.9rem; }
+.members__list { display: grid; margin: 0; padding: 0; list-style: none; }
+.members__row { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+.members__row:last-child { border-bottom: 0; }
+.members__avatar { display: grid; flex: none; width: 2.1rem; height: 2.1rem; place-items: center; overflow: hidden; color: var(--on-accent); font-size: 0.8rem; font-weight: 800; background: var(--accent-text); border-radius: 50%; }
+.members__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.members__name { flex: 1; min-width: 0; overflow: hidden; font-size: 0.85rem; text-overflow: ellipsis; white-space: nowrap; }
+.members__badge { margin-left: 0.4rem; padding: 0.1rem 0.45rem; color: var(--accent-text); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.04em; border: 1px solid currentColor; border-radius: 999px; }
+.members__badge--pending { color: var(--muted); }
+.members__icon { display: inline-grid; flex: none; width: 2.2rem; height: 2.2rem; min-height: 2.2rem; padding: 0; place-items: center; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 0.6rem; box-shadow: none; cursor: pointer; }
+.members__icon:hover { background: var(--surface-soft); }
+.members__icon svg { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.members__icon--danger { color: var(--danger); }
+.members__status { margin: 0; color: var(--muted); font-size: 0.8rem; }
+.members__error { margin: 0 0 0.5rem; color: var(--danger); font-size: 0.8rem; }
+.members__leave { margin-top: 0.75rem; }

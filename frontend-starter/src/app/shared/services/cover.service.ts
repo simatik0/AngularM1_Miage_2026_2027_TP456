@@ -3,6 +3,7 @@ import { finalize } from 'rxjs';
 import { TrackService } from './track.service';
 
 export const MAX_COVER_SIZE = 2 * 1024 * 1024;
+export const PLAYLIST_COVER_PREFIX = 'playlist:';
 export const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 /** Vérification côté navigateur ; le serveur contrôle aussi le contenu réel de l'image. */
@@ -28,7 +29,10 @@ export class CoverService {
   ensure(trackId: string): void {
     if (this.urls().has(trackId) || this.pending.has(trackId) || this.unavailable.has(trackId)) return;
     this.pending.add(trackId);
-    this.tracks.cover(trackId).pipe(finalize(() => this.pending.delete(trackId))).subscribe({
+    (trackId.startsWith(PLAYLIST_COVER_PREFIX)
+      ? this.tracks.playlistCover(trackId.slice(PLAYLIST_COVER_PREFIX.length))
+      : this.tracks.cover(trackId)
+    ).pipe(finalize(() => this.pending.delete(trackId))).subscribe({
       next: (blob) => this.urls.update((map) => new Map(map).set(trackId, URL.createObjectURL(blob))),
       error: (error: unknown) => {
         // Pochette supprimée ou piste devenue privée : la pochette par défaut reste affichée.

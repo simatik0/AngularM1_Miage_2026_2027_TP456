@@ -1,0 +1,36 @@
+<section class="members" aria-label="Participants">
+  <h3>{{ total() }} participant{{ total() > 1 ? 's' : '' }}</h3>
+  @if (error()) { <p class="members__error" role="alert">{{ error() }}</p> }
+  @if (loading()) {
+    <p class="members__status" role="status">Chargement des participants…</p>
+  } @else {
+    <ul class="members__list">
+      @for (member of members(); track member.id) {
+        <li class="members__row">
+          <span class="members__avatar" aria-hidden="true">
+            @if (avatars()[member.id]; as src) { <img [src]="src" alt="" /> } @else { {{ member.name.charAt(0).toUpperCase() }} }
+          </span>
+          <span class="members__name">
+            {{ member.name }}
+            @if (member.role === 'owner') { <span class="members__badge">Créateur</span> }
+            @else if (member.status === 'invited') { <span class="members__badge members__badge--pending">Invité</span> }
+          </span>
+          <a class="members__icon" [routerLink]="['/profile', member.id]" [attr.title]="'Voir le profil de ' + member.name"
+            [attr.aria-label]="'Voir le profil de ' + member.name">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 20a7 7 0 0 1 14 0" /></svg>
+          </a>
+          @if (isOwner() && member.role !== 'owner') {
+            <button type="button" class="members__icon members__icon--danger" (click)="remove(member)" [disabled]="busy()"
+              [attr.title]="member.status === 'invited' ? 'Annuler l’invitation' : 'Retirer ' + member.name"
+              [attr.aria-label]="(member.status === 'invited' ? 'Annuler l’invitation de ' : 'Retirer ') + member.name">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          }
+        </li>
+      } @empty { <li class="members__status">Aucun participant pour le moment.</li> }
+    </ul>
+    @if (isMember() && !isOwner()) {
+      <button type="button" class="button--ghost members__leave" (click)="leave()" [disabled]="busy()">Quitter la playlist</button>
+    }
+  }
+</section>

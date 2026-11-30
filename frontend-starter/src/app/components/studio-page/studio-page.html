@@ -20,7 +20,7 @@
   }
 
   @if (loading()) {
-    <p role="status">Chargement de vos projets…</p>
+    <p class="page-loading" role="status">Chargement de vos projets…</p>
   } @else if (error()) {
     <p class="error" role="alert">{{ error() }}</p>
   } @else if (projects().length) {

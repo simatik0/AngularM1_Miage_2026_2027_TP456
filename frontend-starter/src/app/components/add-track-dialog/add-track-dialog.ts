@@ -6,6 +6,7 @@ import { StudioSourcePick } from '../../shared/models/studio.model';
 import { FavoriteService } from '../../shared/services/favorite.service';
 import { StudioService } from '../../shared/services/studio.service';
 import { TrackService } from '../../shared/services/track.service';
+import { KeyboardTabsDirective } from '../../shared/directives/keyboard-tabs.directive';
 
 const MAX_MP3_SIZE = 25 * 1024 * 1024;
 const LIBRARY_PAGE_SIZE = 20;
@@ -18,6 +19,7 @@ type Tab = 'library' | 'computer';
  */
 @Component({
   selector: 'app-add-track-dialog',
+  imports: [KeyboardTabsDirective],
   templateUrl: './add-track-dialog.html',
   styleUrl: './add-track-dialog.css',
 })

@@ -81,6 +81,24 @@ describe('Bibliothèque (API simulée)', () => {
     fixture.detectChanges();
   }
 
+  it('ouvre les options au clavier et rend le focus au bouton avec Échap', async () => {
+    list();
+    document.body.appendChild(fixture.nativeElement);
+    const trigger = fixture.nativeElement.querySelector('.track-row__more') as HTMLButtonElement;
+    trigger.focus();
+    trigger.click();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const menu = fixture.nativeElement.querySelector('.track-context-menu') as HTMLElement;
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(menu.querySelector('button'));
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    fixture.nativeElement.remove();
+  });
+
   function completeTrackUpload(file: File, uploadId = 'upload-1') {
     const init = http.expectOne('/api/uploads/resumable');
     expect(init.request.method).toBe('POST');
@@ -229,7 +247,10 @@ describe('Bibliothèque (API simulée)', () => {
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     const create = http.expectOne('/api/playlists');
     expect(create.request.method).toBe('POST');
-    expect(create.request.body).toEqual({ name: 'Répétition', visibility: 'private' });
+    const body = create.request.body as FormData;
+    expect(body.get('name')).toBe('Répétition');
+    expect(body.get('visibility')).toBe('private');
+    expect(body.get('type')).toBe('personal');
     create.flush({ id: 'playlist-1', name: 'Répétition', trackIds: [], createdAt: track.createdAt, visibility: 'private' });
     const add = http.expectOne('/api/playlists/playlist-1/tracks');
     expect(add.request.body).toEqual({ trackId: track.id, action: 'add' });

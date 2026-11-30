@@ -7,12 +7,14 @@
     <button type="button" class="close-button" (click)="close()" aria-label="Fermer">✕</button>
   </header>
 
-  <div class="tabs" role="tablist" aria-label="Origine du son">
+  <div class="tabs" role="tablist" aria-label="Origine du son" appKeyboardTabs>
     <button type="button" role="tab" id="tab-library" aria-controls="panel-library"
       [attr.aria-selected]="tab() === 'library'" [class.is-active]="tab() === 'library'"
+      [attr.tabindex]="tab() === 'library' ? 0 : -1"
       (click)="selectTab('library')">♫ Bibliothèque du site</button>
     <button type="button" role="tab" id="tab-computer" aria-controls="panel-computer"
       [attr.aria-selected]="tab() === 'computer'" [class.is-active]="tab() === 'computer'"
+      [attr.tabindex]="tab() === 'computer' ? 0 : -1"
       (click)="selectTab('computer')">⇪ Depuis mon ordinateur</button>
   </div>
 
@@ -25,7 +27,7 @@
       </label>
 
       @if (loading()) {
-        <p role="status">Chargement de la bibliothèque…</p>
+        <p class="page-loading" role="status">Chargement de la bibliothèque…</p>
       } @else if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
       } @else if (filteredTracks().length) {

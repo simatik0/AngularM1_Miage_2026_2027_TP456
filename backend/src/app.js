@@ -739,6 +739,10 @@ export function createApp() {
         StudioFavorite.deleteMany({ $or: [{ userId: req.auth.sub }, { projectId: { $in: projectIds } }] }),
         Playlist.deleteMany({ ownerId: req.auth.sub }),
         Playlist.updateMany({ trackIds: { $in: trackIds } }, { $pull: { trackIds: { $in: trackIds } } }),
+        Playlist.updateMany(
+          { $or: [{ collaborators: req.auth.sub }, { invitations: req.auth.sub }] },
+          { $pull: { collaborators: req.auth.sub, invitations: req.auth.sub } },
+        ),
         StudioProject.deleteMany({ ownerId: req.auth.sub }),
         StudioProject.updateMany(
           { "tracks.libraryTrackId": { $in: trackIds } },
@@ -1045,11 +1049,12 @@ export function createApp() {
       }).sort({ updatedAt: -1 }).select("name bpm visibility publishedAt tracks createdAt updatedAt").lean();
       const playlists = await Playlist.find({
         ownerId: user._id,
-        visibility: "public",
+        ...(ownProfile ? {} : { visibility: "public" }),
         ...(user.profileVisibility === "private" && !following && !ownProfile
           ? { _id: { $exists: false } }
           : {}),
-      }).sort({ createdAt: -1 }).limit(20).select("name trackIds visibility createdAt").lean();
+      }).sort({ createdAt: -1 }).limit(20)
+        .select("name description hasCover trackIds visibility collaboration collaborators createdAt").lean();
       const playlistTrackIds = [...new Set(playlists.flatMap((playlist) => playlist.trackIds.map(String)))];
       const playlistTracks = playlistTrackIds.length
         ? await Track.find({ _id: { $in: playlistTrackIds } }).lean()
@@ -1092,6 +1097,13 @@ export function createApp() {
         name: playlist.name,
         trackIds: playlist.trackIds.map(String).filter((id) => readablePlaylistTrackIds.has(id)),
         createdAt: playlist.createdAt,
+        visibility: playlist.visibility || "private",
+        collaboration: playlist.collaboration || "none",
+        type: (playlist.collaboration || "none") === "none" ? "personal" : "collaborative",
+        description: playlist.description || "",
+        hasCover: Boolean(playlist.hasCover),
+        memberCount: (playlist.collaboration || "none") === "none" ? 1 : 1 + (playlist.collaborators?.length || 0),
+        ownerId: String(user._id),
       }));
       publicData.followersCount = followersCount;
       publicData.followingCount = followingCount;
@@ -2002,24 +2014,148 @@ export function createApp() {
     }
   });
 
+  async function playlistForMember(id, userId) {
+    if (!mongoose.isValidObjectId(id)) return null;
+    const playlist = await Playlist.findOne({
+      _id: id,
+      $or: [{ ownerId: userId }, { collaborators: userId, collaboration: { $in: ["invite", "open"] } }],
+    });
+    if (!playlist) return null;
+    if (String(playlist.ownerId) !== String(userId) && await isBlockedByAnyone(playlist.ownerId, userId)) {
+      return null;
+    }
+    return playlist;
+  }
+
+  async function readablePlaylistTracks(playlist, userId) {
+    const tracks = await Track.find({ _id: { $in: playlist.trackIds } });
+    const readable = new Map();
+    for (const track of tracks) {
+      if (await canReadTrack(track, userId)) {
+        const { sharedWith, ...safeTrack } = track.toPublic();
+        readable.set(String(track._id), safeTrack);
+      }
+    }
+    return playlist.trackIds.map((id) => readable.get(String(id))).filter(Boolean);
+  }
+
+  /** Playlist lisible : la sienne, celle d'une collaboration, ou toute playlist publique. */
+  async function playlistForReader(id, userId, select = "") {
+    if (!mongoose.isValidObjectId(id)) return null;
+    const query = Playlist.findOne({
+      _id: id,
+      $or: [
+        { ownerId: userId },
+        { collaborators: userId, collaboration: { $ne: "none" } },
+        { visibility: "public" },
+      ],
+    });
+    const playlist = await (select ? query.select(select) : query);
+    if (!playlist) return null;
+    if (String(playlist.ownerId) !== String(userId) && await isBlockedByAnyone(playlist.ownerId, userId)) {
+      return null;
+    }
+    return playlist;
+  }
+
+  async function playlistForViewer(playlist, userId) {
+    const result = playlist.toPublic();
+    result.isOwner = String(playlist.ownerId) === String(userId);
+    if (!result.isOwner) {
+      result.isMember = (playlist.collaborators || []).some((id) => String(id) === String(userId));
+      result.trackIds = (await readablePlaylistTracks(playlist, userId)).map((track) => track.id);
+    }
+    return result;
+  }
+
+  function parsePlaylistFields(body, { partial = false } = {}) {
+    const fields = {};
+    if (!partial || body?.name !== undefined) {
+      const name = typeof body?.name === "string" ? body.name.trim() : "";
+      if (!name || name.length > 60) return { error: "Le nom de la playlist doit contenir de 1 à 60 caractères" };
+      fields.name = name;
+    }
+    if (body?.description !== undefined) {
+      if (typeof body.description !== "string" || body.description.trim().length > 300) {
+        return { error: "La description est limitée à 300 caractères" };
+      }
+      fields.description = body.description.trim();
+    }
+    return { fields };
+  }
+
+  app.get("/api/playlists/open", auth, async (req, res, next) => {
+    try {
+      const page = req.query.page === undefined ? 1 : Number(req.query.page);
+      if (!Number.isSafeInteger(page) || page < 1 || page > 10000) {
+        return res.status(400).json({ message: "Page invalide" });
+      }
+      const playlists = await Playlist.find({
+        visibility: "public", collaboration: { $ne: "none" }, ownerId: { $ne: req.auth.sub },
+        collaborators: { $ne: req.auth.sub },
+      }).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * 50).limit(51);
+      const results = [];
+      for (const playlist of playlists.slice(0, 50)) {
+        if (await isBlockedByAnyone(playlist.ownerId, req.auth.sub)) continue;
+        const owner = await User.findById(playlist.ownerId).select("name");
+        if (!owner) continue;
+        results.push({ id: playlist.id, name: playlist.name, owner: { id: String(owner._id), name: owner.name } });
+      }
+      return res.json({ items: results, page, hasMore: playlists.length > 50 });
+    } catch (error) {
+      console.error("[playlists] Erreur de lecture des playlists ouvertes", error);
+      return next(error);
+    }
+  });
+
+  app.get("/api/playlists/invitations", auth, async (req, res, next) => {
+    try {
+      const playlists = await Playlist.find({ invitations: req.auth.sub, collaboration: { $ne: "none" } }).sort({ createdAt: -1 });
+      const results = [];
+      for (const playlist of playlists) {
+        if (await isBlockedByAnyone(playlist.ownerId, req.auth.sub)) continue;
+        const owner = await User.findById(playlist.ownerId).select("name");
+        if (owner) results.push({ id: playlist.id, name: playlist.name, owner: { id: String(owner._id), name: owner.name } });
+      }
+      return res.json(results);
+    } catch (error) {
+      console.error("[playlists] Erreur de lecture des invitations", error);
+      return next(error);
+    }
+  });
+
   app.get("/api/playlists", auth, async (req, res, next) => {
     try {
-      const playlists = await Playlist.find({ ownerId: req.auth.sub }).sort({ createdAt: -1 });
-      return res.json(playlists.map((playlist) => playlist.toPublic()));
+      const playlists = await Playlist.find({
+        $or: [{ ownerId: req.auth.sub }, { collaborators: req.auth.sub, collaboration: { $in: ["invite", "open"] } }],
+      }).sort({ createdAt: -1 });
+      const results = [];
+      for (const playlist of playlists) {
+        if (String(playlist.ownerId) !== String(req.auth.sub) && await isBlockedByAnyone(playlist.ownerId, req.auth.sub)) continue;
+        results.push(await playlistForViewer(playlist, req.auth.sub));
+      }
+      return res.json(results);
     } catch (error) {
       console.error("[playlists] Erreur de lecture", error);
       return next(error);
     }
   });
 
-  app.post("/api/playlists", auth, async (req, res, next) => {
+  app.post("/api/playlists", auth, uploadCover.single("cover"), async (req, res, next) => {
     try {
-      const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
-      if (!name || name.length > 60) {
-        return res.status(400).json({ message: "Le nom de la playlist doit contenir de 1 à 60 caractères" });
+      const parsed = parsePlaylistFields(req.body);
+      if (parsed.error) return res.status(400).json({ message: parsed.error });
+      const type = req.body?.type ?? "personal";
+      if (!["personal", "collaborative"].includes(type)) {
+        return res.status(400).json({ message: "Type de playlist invalide : personal ou collaborative" });
       }
       const visibility = req.body?.visibility === "public" ? "public" : "private";
-      const playlist = await Playlist.create({ ownerId: req.auth.sub, name, visibility });
+      const collaboration = type === "personal" ? "none" : visibility === "public" ? "open" : "invite";
+      const cover = req.file ? validateCover(req.file.buffer, req.file.mimetype) : null;
+      const playlist = await Playlist.create({
+        ownerId: req.auth.sub, ...parsed.fields, visibility, collaboration,
+        ...(cover ? { hasCover: true, coverImage: cover.buffer, coverMimeType: cover.mimeType } : {}),
+      });
       if (visibility === "public") {
         await recordSocialEvent({
           actorId: req.auth.sub,
@@ -2029,9 +2165,235 @@ export function createApp() {
           visibility: "public",
         });
       }
-      return res.status(201).json(playlist.toPublic());
+      return res.status(201).json({ ...playlist.toPublic(), isOwner: true });
     } catch (error) {
       console.error("[playlists] Erreur de création", error);
+      return next(error);
+    }
+  });
+
+  app.put("/api/playlists/:id/collaboration", auth, async (req, res, next) => {
+    try {
+      const mode = req.body?.mode;
+      if (!mongoose.isValidObjectId(req.params.id) || !["none", "invite", "open"].includes(mode)) {
+        return res.status(400).json({ message: "Mode de collaboration invalide" });
+      }
+      const filter = { _id: req.params.id, ownerId: req.auth.sub };
+      if (mode === "open") filter.visibility = "public";
+      const update = { $set: { collaboration: mode, invitations: [] } };
+      if (mode === "none") update.$set.collaborators = [];
+      const playlist = await Playlist.findOneAndUpdate(filter, update, { new: true, runValidators: true });
+      if (!playlist) return res.status(404).json({ message: "Playlist inconnue ou non publique" });
+      return res.json(await playlistForViewer(playlist, req.auth.sub));
+    } catch (error) {
+      console.error("[playlists] Erreur de configuration de collaboration", error);
+      return next(error);
+    }
+  });
+
+  app.get("/api/playlists/:id/members", auth, async (req, res, next) => {
+    try {
+      const playlist = await playlistForReader(req.params.id, req.auth.sub);
+      if (!playlist || playlist.collaboration === "none") return res.status(404).json({ message: "Playlist inconnue" });
+      const isOwner = String(playlist.ownerId) === String(req.auth.sub);
+      const memberIds = playlist.collaborators.map(String);
+      const ids = [String(playlist.ownerId), ...memberIds, ...(isOwner ? playlist.invitations.map(String) : [])];
+      const users = await User.find({ _id: { $in: ids } }).select("name hasProfileImage");
+      const byId = new Map(users.map((user) => [String(user._id), user]));
+      return res.json(ids.filter((id) => byId.has(id)).map((id) => ({
+        id, name: byId.get(id).name, hasProfileImage: Boolean(byId.get(id).hasProfileImage),
+        role: id === String(playlist.ownerId) ? "owner" : "member",
+        status: id === String(playlist.ownerId) || memberIds.includes(id) ? "member" : "invited",
+      })));
+    } catch (error) {
+      console.error("[playlists] Erreur de lecture des collaborateurs", error);
+      return next(error);
+    }
+  });
+
+  app.post("/api/playlists/:id/invitations", auth, async (req, res, next) => {
+    try {
+      const userId = req.body?.userId;
+      if (!mongoose.isValidObjectId(req.params.id) || typeof userId !== "string" || !mongoose.isValidObjectId(userId) || userId.toLowerCase() === String(req.auth.sub).toLowerCase()) {
+        return res.status(400).json({ message: "Utilisateur ou playlist invalide" });
+      }
+      const user = await User.findById(userId).select("_id");
+      if (!user || await isBlockedByAnyone(userId, req.auth.sub)) return res.status(404).json({ message: "Utilisateur inconnu" });
+      const friendship = await Friendship.exists({
+        status: "accepted",
+        $or: [
+          { requesterId: req.auth.sub, recipientId: userId },
+          { requesterId: userId, recipientId: req.auth.sub },
+        ],
+      });
+      if (!friendship) return res.status(403).json({ message: "Vous ne pouvez inviter que vos amis" });
+      const playlist = await Playlist.findOneAndUpdate(
+        { _id: req.params.id, ownerId: req.auth.sub, collaboration: { $ne: "none" }, collaborators: { $ne: userId } },
+        { $addToSet: { invitations: userId } }, { new: true },
+      );
+      if (!playlist) return res.status(404).json({ message: "Playlist inconnue ou invitation impossible" });
+      return res.status(201).json({ invited: true });
+    } catch (error) {
+      console.error("[playlists] Erreur d'invitation", error);
+      return next(error);
+    }
+  });
+
+  app.delete("/api/playlists/:id/members/:userId", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id) || !mongoose.isValidObjectId(req.params.userId)) {
+        return res.status(400).json({ message: "Identifiant invalide" });
+      }
+      const playlist = await Playlist.findOneAndUpdate(
+        { _id: req.params.id, ownerId: req.auth.sub },
+        { $pull: { collaborators: req.params.userId, invitations: req.params.userId } }, { new: true },
+      );
+      if (!playlist) return res.status(404).json({ message: "Playlist inconnue" });
+      return res.status(204).end();
+    } catch (error) {
+      console.error("[playlists] Erreur de retrait d'un collaborateur", error);
+      return next(error);
+    }
+  });
+
+  app.post("/api/playlists/:id/join", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Playlist inconnue" });
+      const playlist = await Playlist.findById(req.params.id);
+      if (!playlist || String(playlist.ownerId) === String(req.auth.sub) || await isBlockedByAnyone(playlist.ownerId, req.auth.sub)) {
+        return res.status(404).json({ message: "Playlist inconnue" });
+      }
+      const invited = playlist.collaboration !== "none" && playlist.invitations.some((id) => String(id) === String(req.auth.sub));
+      const open = playlist.collaboration !== "none" && playlist.visibility === "public";
+      if (!invited && !open) return res.status(404).json({ message: "Invitation ou playlist ouverte introuvable" });
+      const condition = invited
+        ? { collaboration: { $ne: "none" }, invitations: req.auth.sub }
+        : { collaboration: { $ne: "none" }, visibility: "public" };
+      const updated = await Playlist.findOneAndUpdate(
+        { _id: req.params.id, ...condition },
+        { $addToSet: { collaborators: req.auth.sub }, $pull: { invitations: req.auth.sub } },
+        { new: true },
+      );
+      if (!updated) return res.status(404).json({ message: "Invitation ou playlist ouverte introuvable" });
+      return res.json(await playlistForViewer(updated, req.auth.sub));
+    } catch (error) {
+      console.error("[playlists] Erreur pour rejoindre la playlist", error);
+      return next(error);
+    }
+  });
+
+  app.delete("/api/playlists/:id/membership", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Playlist inconnue" });
+      const playlist = await Playlist.findOneAndUpdate(
+        { _id: req.params.id, $or: [{ collaborators: req.auth.sub }, { invitations: req.auth.sub }] },
+        { $pull: { collaborators: req.auth.sub, invitations: req.auth.sub } }, { new: true },
+      );
+      if (!playlist) return res.status(404).json({ message: "Playlist ou invitation inconnue" });
+      return res.status(204).end();
+    } catch (error) {
+      console.error("[playlists] Erreur pour quitter la playlist", error);
+      return next(error);
+    }
+  });
+
+  app.get("/api/playlists/:id/content", auth, async (req, res, next) => {
+    try {
+      const playlist = await playlistForReader(req.params.id, req.auth.sub);
+      if (!playlist) return res.status(404).json({ message: "Playlist inconnue" });
+      return res.json(await readablePlaylistTracks(playlist, req.auth.sub));
+    } catch (error) {
+      console.error("[playlists] Erreur de lecture des pistes", error);
+      return next(error);
+    }
+  });
+
+  app.get("/api/playlists/:id/cover", auth, async (req, res, next) => {
+    try {
+      const playlist = await playlistForReader(req.params.id, req.auth.sub, "+coverImage +coverMimeType");
+      if (!playlist?.coverImage || !playlist.coverMimeType) return res.status(404).json({ message: "Couverture introuvable" });
+      res.type(playlist.coverMimeType).set("Cache-Control", "private, no-cache");
+      return res.send(playlist.coverImage);
+    } catch (error) {
+      console.error(`[playlists] Erreur de lecture de la couverture ${req.params.id}`, error);
+      return next(error);
+    }
+  });
+
+  app.put("/api/playlists/:id/cover", auth, uploadCover.single("cover"), async (req, res, next) => {
+    try {
+      if (!req.file) return res.status(400).json({ message: "Image de couverture requise" });
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Playlist inconnue" });
+      const cover = validateCover(req.file.buffer, req.file.mimetype);
+      const playlist = await Playlist.findOneAndUpdate(
+        { _id: req.params.id, ownerId: req.auth.sub },
+        { $set: { hasCover: true, coverImage: cover.buffer, coverMimeType: cover.mimeType } },
+        { new: true },
+      );
+      if (!playlist) return res.status(404).json({ message: "Playlist inconnue" });
+      return res.json(await playlistForViewer(playlist, req.auth.sub));
+    } catch (error) {
+      console.error(`[playlists] Erreur de mise à jour de la couverture ${req.params.id}`, error);
+      return next(error);
+    }
+  });
+
+  app.delete("/api/playlists/:id/cover", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Playlist inconnue" });
+      const playlist = await Playlist.findOneAndUpdate(
+        { _id: req.params.id, ownerId: req.auth.sub },
+        { $set: { hasCover: false }, $unset: { coverImage: 1, coverMimeType: 1 } },
+        { new: true },
+      );
+      if (!playlist) return res.status(404).json({ message: "Playlist inconnue" });
+      return res.json(await playlistForViewer(playlist, req.auth.sub));
+    } catch (error) {
+      console.error(`[playlists] Erreur de suppression de la couverture ${req.params.id}`, error);
+      return next(error);
+    }
+  });
+
+  app.put("/api/playlists/:id", auth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Playlist inconnue" });
+      const parsed = parsePlaylistFields(req.body, { partial: true });
+      if (parsed.error) return res.status(400).json({ message: parsed.error });
+      if (!Object.keys(parsed.fields).length) return res.status(400).json({ message: "Aucune modification" });
+      const playlist = await Playlist.findOneAndUpdate(
+        { _id: req.params.id, ownerId: req.auth.sub }, { $set: parsed.fields }, { new: true, runValidators: true },
+      );
+      if (!playlist) return res.status(404).json({ message: "Playlist inconnue" });
+      return res.json(await playlistForViewer(playlist, req.auth.sub));
+    } catch (error) {
+      console.error(`[playlists] Erreur de modification des informations ${req.params.id}`, error);
+      return next(error);
+    }
+  });
+
+  app.get("/api/playlists/:id/suggestions", auth, async (req, res, next) => {
+    try {
+      const playlist = await playlistForMember(req.params.id, req.auth.sub);
+      if (!playlist) return res.status(404).json({ message: "Playlist inconnue" });
+      const current = await readablePlaylistTracks(playlist, req.auth.sub);
+      const genres = new Set(current.map((track) => track.genre.toLocaleLowerCase()).filter(Boolean));
+      const keys = new Set(current.map((track) => track.key.toLocaleLowerCase()).filter(Boolean));
+      const candidates = await Track.find({
+        _id: { $nin: playlist.trackIds },
+        $or: [{ ownerId: req.auth.sub }, { visibility: "public" }, { visibility: "friends" }, { sharedWith: req.auth.sub }],
+      }).sort({ createdAt: -1 }).limit(200);
+      const suggestions = [];
+      for (const track of candidates) {
+        if (!(await canReadTrack(track, req.auth.sub))) continue;
+        const { sharedWith, ...safeTrack } = track.toPublic();
+        const score = (genres.has((track.genre || "").toLocaleLowerCase()) ? 2 : 0) +
+          (keys.has((track.key || "").toLocaleLowerCase()) ? 1 : 0);
+        suggestions.push({ track: safeTrack, score });
+      }
+      suggestions.sort((a, b) => b.score - a.score);
+      return res.json(suggestions.slice(0, 10).map((item) => item.track));
+    } catch (error) {
+      console.error("[playlists] Erreur de suggestions", error);
       return next(error);
     }
   });
@@ -2039,6 +2401,7 @@ export function createApp() {
   app.put("/api/playlists/:id/tracks", auth, async (req, res, next) => {
     try {
       const { trackId, action } = req.body || {};
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Playlist inconnue" });
       if (typeof trackId !== "string" || !["add", "remove"].includes(action)) {
         return res.status(400).json({ message: "Piste ou action invalide" });
       }
@@ -2054,23 +2417,35 @@ export function createApp() {
       const update = action === "add"
         ? { $addToSet: { trackIds: trackId } }
         : { $pull: { trackIds: trackId } };
-      const playlist = await Playlist.findOneAndUpdate(
+      let playlist = await Playlist.findOneAndUpdate(
         { _id: req.params.id, ownerId: req.auth.sub },
         update,
         { new: true, runValidators: true },
       );
+      if (!playlist && action === "add") {
+        const memberPlaylist = await playlistForMember(req.params.id, req.auth.sub);
+        if (memberPlaylist && String(memberPlaylist.ownerId) !== String(req.auth.sub)) {
+          playlist = await Playlist.findOneAndUpdate(
+            { _id: req.params.id, collaborators: req.auth.sub, collaboration: { $in: ["invite", "open"] } },
+            update,
+            { new: true, runValidators: true },
+          );
+        }
+      }
       if (!playlist) return res.status(404).json({ message: "Playlist inconnue" });
       if (action === "add" && playlist.visibility === "public") {
-        const track = await Track.findById(trackId).select("title");
-        await recordSocialEvent({
-          actorId: req.auth.sub,
-          type: "playlist_track_added",
-          resourceId: playlist.id,
-          title: `${playlist.name} · ${track?.title || "Morceau"}`,
-          visibility: "public",
-        });
+        const track = await Track.findById(trackId).select("title visibility");
+        if (track?.visibility === "public") {
+          await recordSocialEvent({
+            actorId: req.auth.sub,
+            type: "playlist_track_added",
+            resourceId: playlist.id,
+            title: `${playlist.name} · ${track.title}`,
+            visibility: "public",
+          });
+        }
       }
-      return res.json(playlist.toPublic());
+      return res.json(await playlistForViewer(playlist, req.auth.sub));
     } catch (error) {
       console.error(`[playlists] Erreur de modification ${req.params.id}`, error);
       return next(error);
@@ -2083,11 +2458,20 @@ export function createApp() {
       if (!["public", "private"].includes(visibility)) {
         return res.status(400).json({ message: "Visibilité de playlist invalide" });
       }
-      const playlist = await Playlist.findOneAndUpdate(
-        { _id: req.params.id, ownerId: req.auth.sub },
-        { $set: { visibility } },
-        { new: true, runValidators: true },
-      );
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Playlist inconnue" });
+      let playlist;
+      if (visibility === "private") {
+        playlist = await Playlist.findOneAndUpdate(
+          { _id: req.params.id, ownerId: req.auth.sub, collaboration: "open" },
+          { $set: { visibility, collaboration: "invite" } },
+          { new: true, runValidators: true },
+        );
+      }
+      if (!playlist) {
+        const filter = { _id: req.params.id, ownerId: req.auth.sub };
+        if (visibility === "private") filter.collaboration = { $ne: "open" };
+        playlist = await Playlist.findOneAndUpdate(filter, { $set: { visibility } }, { new: true, runValidators: true });
+      }
       if (!playlist) return res.status(404).json({ message: "Playlist inconnue" });
       if (visibility === "public") {
         await recordSocialEvent({
@@ -2098,7 +2482,7 @@ export function createApp() {
           visibility: "public",
         });
       }
-      return res.json(playlist.toPublic());
+      return res.json(await playlistForViewer(playlist, req.auth.sub));
     } catch (error) {
       console.error(`[playlists] Erreur de visibilité ${req.params.id}`, error);
       return next(error);

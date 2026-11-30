@@ -8,7 +8,7 @@
   --page: #F5EBD9;
   --page-glow: rgb(197 139 82 / 12%);
   --text: #572811;
-  --muted: #79543A;
+  --muted: #6C4930;
   --line: rgb(87 40 17 / 17%);
   --surface: #FFF9EF;
   --surface-solid: #FFF9EF;
@@ -17,7 +17,10 @@
   --camel: #C58B52;
   --accent: #A64722;
   --accent-bright: #D96B35;
-  --accent-soft: #A64722;
+  --accent-soft: #8C371C;
+  --accent-text: #8C371C;
+  --on-accent: #FFF9EF;
+  --on-danger: #FFF9EF;
   --danger: #983C2B;
   --success: #356B45;
   --shadow: rgb(87 40 17 / 12%);
@@ -43,9 +46,35 @@ h1, h2, h3 {
 }
 h1 { font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.08; }
 h2 { font-size: 1.35rem; }
-a { color: var(--accent); text-underline-offset: 0.2em; }
-a:hover { color: var(--accent-bright); }
-::selection { color: #FFF9EF; background: var(--accent); }
+a { color: var(--accent-text); text-underline-offset: 0.2em; }
+a:hover { color: var(--accent-text); }
+:focus-visible {
+  outline: 3px solid #FFF9EF !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 6px #32170B !important;
+}
+.page-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+.page-loading::before {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  content: '';
+  border: 2px solid var(--text);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: loading-spin 800ms linear infinite;
+}
+@keyframes loading-spin { to { transform: rotate(360deg); } }
+::selection { color: var(--on-accent); background: var(--accent); }
 
 /*
  * En-tête de page (titre, sur-titre et introduction) : sans fond ni cadre,
@@ -61,7 +90,7 @@ a:hover { color: var(--accent-bright); }
 .hero h1 { margin: 0.5rem 0; color: var(--text); }
 .hero p:last-child { max-width: 42rem; margin-bottom: 0; color: var(--muted); }
 .eyebrow {
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.16em;
@@ -118,7 +147,7 @@ button, .button {
   justify-content: center;
   min-height: 2.35rem;
   padding: 0.5rem 0.75rem;
-  color: #FFF9EF;
+  color: var(--on-accent);
   font: inherit;
   font-size: 0.8rem;
   font-weight: 750;
@@ -131,6 +160,7 @@ button, .button {
   transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 button:hover, .button:hover {
+  color: #FFF9EF;
   transform: translateY(-1px);
   background: #8F3B1D;
   border-color: #8F3B1D;
@@ -139,19 +169,19 @@ button:hover, .button:hover {
 button:active, .button:active { transform: translateY(0); }
 button:focus-visible, .button:focus-visible { outline: 2px solid var(--camel); outline-offset: 3px; }
 button:disabled { opacity: 0.52; cursor: not-allowed; transform: none; box-shadow: none; }
-.button--primary { color: #FFF9EF; background: var(--accent); }
+.button--primary { color: var(--on-accent); background: var(--accent); }
 .button--ghost {
   color: var(--text);
   background: transparent;
   border-color: var(--line);
   box-shadow: none;
 }
-.button--ghost:hover { color: var(--accent); background: rgb(166 71 34 / 7%); border-color: rgb(166 71 34 / 30%); box-shadow: none; }
+.button--ghost:hover { color: var(--accent-text); background: rgb(166 71 34 / 7%); border-color: rgb(166 71 34 / 30%); box-shadow: none; }
 .button--refresh { flex: 0 0 auto; min-height: 2.35rem; padding: 0.5rem 0.75rem; color: var(--muted); font-size: 0.72rem; background: transparent; border-color: var(--line); box-shadow: none; }
 .button--refresh span { margin-right: 0.35rem; font-size: 1.15rem; line-height: 1; }
-.button--refresh:hover { color: var(--accent); background: rgb(166 71 34 / 7%); border-color: rgb(166 71 34 / 30%); box-shadow: none; }
+.button--refresh:hover { color: var(--accent-text); background: rgb(166 71 34 / 7%); border-color: rgb(166 71 34 / 30%); box-shadow: none; }
 .button--logout { color: var(--danger); background: var(--surface); border-color: var(--line); box-shadow: none; }
-.button--logout:hover { color: #FFF9EF; background: var(--danger); border-color: var(--danger); }
+.button--logout:hover { color: var(--on-danger); background: var(--danger); border-color: var(--danger); }
 .row, .track, .pager { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .track { padding: 0.8rem 0; border-bottom: 1px solid var(--line); }
 .track small, small, .filename, dt { color: var(--muted); }
@@ -198,7 +228,7 @@ audio { width: 100%; accent-color: var(--accent); }
   border: 1px solid rgb(197 139 82 / 50%);
   border-radius: 1.25rem;
 }
-.auth-story .eyebrow { color: #D96B35; }
+.auth-story .eyebrow { color: #F5D4AE; }
 .auth-story h2 {
   z-index: 1;
   max-width: 27rem;
@@ -216,7 +246,7 @@ audio { width: 100%; accent-color: var(--accent); }
 .auth-story__note {
   z-index: 1;
   margin-top: 1.2rem;
-  color: #C58B52;
+  color: #F5D4AE;
   font-size: 0.62rem;
   font-weight: 800;
   letter-spacing: 0.14em;
@@ -268,8 +298,8 @@ audio { width: 100%; accent-color: var(--accent); }
 }
 .auth-intro { margin: 0.85rem 0 1.5rem; color: var(--muted); font-size: 0.88rem; line-height: 1.7; }
 .auth-switch { margin: 1.3rem 0 0; color: var(--muted); font-size: 0.8rem; text-align: center; }
-.auth-switch a { margin-left: 0.25rem; color: var(--accent); font-weight: 750; }
-.heading-period { color: var(--accent-bright); }
+.auth-switch a { margin-left: 0.25rem; color: var(--accent-text); font-weight: 750; }
+.heading-period { color: var(--accent-text); }
 .profile-card { max-width: 42rem; margin-inline: auto; }
 .profile-refresh { margin-bottom: 1.25rem; }
 .profile-summary {
@@ -306,7 +336,7 @@ audio { width: 100%; accent-color: var(--accent); }
   --page: #1F100A;
   --page-glow: rgb(217 107 53 / 8%);
   --text: #F5EBD9;
-  --muted: #D1B58F;
+  --muted: #E8D0B1;
   --line: rgb(245 235 217 / 18%);
   --surface: #69371F;
   --surface-solid: #69371F;
@@ -316,7 +346,10 @@ audio { width: 100%; accent-color: var(--accent); }
   --accent: #D96B35;
   --accent-bright: #E28A52;
   --accent-soft: #F0CC9F;
-  --danger: #F09275;
+  --accent-text: #F5D4AE;
+  --on-accent: #32170B;
+  --on-danger: #32170B;
+  --danger: #F7AD94;
   --success: #A5C88D;
   --shadow: rgb(0 0 0 / 18%);
   color: var(--text);
@@ -328,6 +361,7 @@ audio { width: 100%; accent-color: var(--accent); }
     var(--page);
 }
 [data-theme='dark'] .auth-story { border-color: rgb(197 139 82 / 50%); }
+[data-theme='dark'] .button--primary:hover { color: #FFF9EF; }
 
 @media (max-width: 760px) {
   .auth-layout { grid-template-columns: minmax(0, 1fr); }

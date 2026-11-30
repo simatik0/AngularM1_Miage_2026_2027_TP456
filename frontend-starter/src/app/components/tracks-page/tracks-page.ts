@@ -15,6 +15,7 @@ import { VisibilityToggleComponent } from '../visibility-toggle/visibility-toggl
 import { TrackCoverComponent } from '../track-cover/track-cover';
 import { COVER_TYPES, CoverService, validateCover } from '../../shared/services/cover.service';
 import { AuthService } from '../../shared/services/auth.service';
+import { DialogFocusDirective } from '../../shared/directives/dialog-focus.directive';
 
 type TrackMetadataControls = {
   bpm: FormControl<number | null>;
@@ -26,7 +27,7 @@ type TrackMetadataControls = {
 };
 
 @Component({
-  imports: [DatePipe, ReactiveFormsModule, RouterLink, SnackBarComponent, VisibilityToggleComponent, TrackCoverComponent],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, SnackBarComponent, VisibilityToggleComponent, TrackCoverComponent, DialogFocusDirective],
   templateUrl: './tracks-page.html',
   styleUrl: './tracks-page.css',
 })
@@ -538,11 +539,28 @@ export class TracksPageComponent {
     this.load(1);
   }
 
+  private trackMenuTrigger: HTMLElement | null = null;
+
   showTrackMenu(event: MouseEvent, track: Track): void {
     event.preventDefault();
+    const target = event.currentTarget;
+    this.trackMenuTrigger = target instanceof HTMLElement
+      ? target.matches('.track-row__more') ? target : target.querySelector<HTMLElement>('.track-row__more')
+      : null;
+    const bounds = this.trackMenuTrigger?.getBoundingClientRect();
+    const keyboardClick = event.type === 'click' && event.detail === 0;
+    const x = keyboardClick && bounds ? bounds.left : event.clientX;
+    const y = keyboardClick && bounds ? bounds.bottom : event.clientY;
     this.trackMenu.set(track);
-    this.trackMenuX.set(Math.max(8, Math.min(event.clientX, window.innerWidth - 220)));
-    this.trackMenuY.set(Math.max(8, Math.min(event.clientY, window.innerHeight - 220)));
+    this.trackMenuX.set(Math.max(8, Math.min(x, window.innerWidth - 220)));
+    this.trackMenuY.set(Math.max(8, Math.min(y, window.innerHeight - 220)));
+    if (event.type === 'click') {
+      setTimeout(() => {
+        if (this.trackMenu()?.id === track.id) {
+          document.querySelector<HTMLElement>('.track-context-menu > button')?.focus();
+        }
+      });
+    }
   }
 
   @HostListener('document:click', ['$event'])
@@ -552,8 +570,9 @@ export class TracksPageComponent {
     this.trackMenu.set(null);
   }
 
-  closeTrackMenu(): void {
+  closeTrackMenu(restoreFocus = false): void {
     this.trackMenu.set(null);
+    if (restoreFocus) this.trackMenuTrigger?.focus();
   }
 
   openPlaylistDialog(track: Track): void {
@@ -568,6 +587,7 @@ export class TracksPageComponent {
 
   closePlaylistDialog(): void {
     this.playlistDialogOpen.set(false);
+    this.trackMenuTrigger?.focus();
     this.pendingPlaylistTrack.set(null);
     this.createdPlaylistForTrack.set(null);
     this.playlistError.set('');
@@ -613,7 +633,9 @@ export class TracksPageComponent {
       return;
     }
     this.playlistError.set('');
-    this.service.createPlaylist(name, this.playlistDraftVisibility()).pipe(
+    this.service.createPlaylist({
+      name, description: '', type: 'personal', visibility: this.playlistDraftVisibility(), cover: null,
+    }).pipe(
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (playlist) => {

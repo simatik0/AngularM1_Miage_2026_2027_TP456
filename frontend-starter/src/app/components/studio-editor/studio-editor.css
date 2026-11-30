@@ -31,6 +31,8 @@
   border: 1px solid transparent;
 }
 .project-name:hover { border-color: var(--line); }
+.transport__position { min-width: 10rem; flex: 1 1 12rem; color: #E6D1B3; font-size: 0.8rem; }
+.transport__position input { min-height: 0; padding: 0; accent-color: #D96B35; background: transparent; border: 0; }
 .project-name:focus-visible { background: var(--field); }
 .header-status { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
 .save-state { margin: 0; color: var(--success); font-size: 0.78rem; font-weight: 700; }

@@ -28,18 +28,24 @@ describe('DiscoverPageComponent', () => {
   ];
   const recentItems = [popularItems[1], item({ id: 't1', title: 'Sunset' }), popularItems[0]];
 
-  /** Laisse passer le délai de recherche puis renvoie les deux requêtes (populaires, récentes). */
-  function flushSections(popular: DiscoverItem[], recent: DiscoverItem[], total = recent.length): { popular: TestRequest; recent: TestRequest } {
+  /** Laisse passer le délai de recherche puis renvoie les requêtes (populaires, récentes, collaboratives). */
+  function flushSections(
+    popular: DiscoverItem[], recent: DiscoverItem[], total = recent.length, collaborative: DiscoverItem[] = [],
+  ): { popular: TestRequest; recent: TestRequest } {
     TestBed.tick();
     vi.advanceTimersByTime(350);
     const popularRequest = http.expectOne((req) => req.url === '/api/discover' && req.params.get('sort') === 'popular');
-    const recentRequest = http.expectOne((req) => req.url === '/api/discover' && req.params.get('sort') === 'recent');
+    const recentRequest = http.expectOne((req) => req.url === '/api/discover' && req.params.get('sort') === 'recent' && req.params.get('type') !== 'collaborative');
+    const collaborativeRequests = http.match((req) => req.url === '/api/discover' && req.params.get('type') === 'collaborative');
     popularRequest.flush({
       items: popular, page: 1, limit: 6, total: popular.length, pages: Math.max(1, Math.ceil(popular.length / 6)),
     });
     recentRequest.flush({
       items: recent, page: 1, limit: 12, total, pages: Math.max(1, Math.ceil(total / 12)),
     });
+    collaborativeRequests.forEach((request) => request.flush({
+      items: collaborative, page: 1, limit: 12, total: collaborative.length, pages: 1,
+    }));
     fixture.detectChanges();
     return { popular: popularRequest, recent: recentRequest };
   }
@@ -69,14 +75,14 @@ describe('DiscoverPageComponent', () => {
 
   it('affiche un état de chargement puis les sections populaires et récentes', () => {
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('[role="status"]')?.getAttribute('aria-label')).toContain('Chargement');
+    expect(element.querySelector('.page-loading[role="status"]')?.textContent).toContain('Chargement');
 
     const requests = flushSections(popularItems, recentItems);
     expect(requests.popular.request.params.get('type')).toBe('all');
 
     expect(element.textContent).toContain('Les plus populaires');
     expect(element.textContent).toContain('Les dernières publications');
-    const popularCards = element.querySelectorAll('.card-grid--ranked .music-card');
+    const popularCards = element.querySelectorAll('ol.carousel__row .music-card');
     expect(popularCards.length).toBe(2);
     expect(popularCards[0].textContent).toContain('Hit');
     expect(popularCards[0].textContent).toContain('#1');
@@ -84,8 +90,31 @@ describe('DiscoverPageComponent', () => {
     expect(popularCards[0].textContent).toContain('WAV');
     expect(popularCards[1].textContent).toContain('Studio');
     expect(popularCards[1].textContent).toContain('Vous');
-    expect(popularCards[1].textContent).toContain('3 pistes');
+    expect(popularCards[1].textContent).not.toContain('3 pistes');
+    expect(element.querySelectorAll('.carousel__arrow').length).toBe(4);
+    expect(element.querySelector('#collab-title')).toBeNull();
     expect(element.querySelectorAll('.cover').length).toBe(5);
+  });
+
+  it('propose Rejoindre/Quitter et les participants seulement sur les playlists collaboratives', () => {
+    const element = fixture.nativeElement as HTMLElement;
+    const solo = item({ kind: 'playlist', id: 'pl-solo', title: 'Solo', format: 'Playlist', collaborative: false, memberCount: 1 });
+    const joint = item({ kind: 'playlist', id: 'pl-joint', title: 'Jam', format: 'Collaborative', collaborative: true, memberCount: 2, isMember: false });
+    flushSections([], [solo], 1, [joint]);
+    expect(element.querySelector('#collab-title')?.textContent).toContain('collaboratives');
+    const collabCards = element.querySelectorAll('#collab-title ~ .carousel .music-card, section[aria-labelledby="collab-title"] .music-card');
+    expect(collabCards.length).toBe(1);
+    const cards = element.querySelectorAll('.music-card');
+    expect(cards[0].textContent).toContain('Rejoindre');
+    expect(cards[0].querySelector('[title="Voir les participants"]')).not.toBeNull();
+    expect(cards[1].textContent).not.toContain('Rejoindre');
+    expect(cards[1].querySelector('.favorite-toggle')).toBeNull();
+    component.toggleMembership(joint);
+    const join = http.expectOne({ method: 'POST', url: '/api/playlists/pl-joint/join' });
+    join.flush({});
+    fixture.detectChanges();
+    expect(element.querySelectorAll('.music-card')[0].textContent).toContain('Quitter');
+    expect(component.collaborative()[0].memberCount).toBe(3);
   });
 
   it('envoie le filtre et la recherche au serveur', () => {

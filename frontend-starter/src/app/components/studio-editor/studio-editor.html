@@ -1,5 +1,5 @@
 @if (loading()) {
-  <p role="status">Ouverture du projet…</p>
+  <p class="page-loading" role="status">Ouverture du projet…</p>
 } @else if (error()) {
   <div class="card studio-missing">
     <p class="error" role="alert">{{ error() }}</p>
@@ -58,6 +58,10 @@
       <p class="transport__time" aria-live="off">
         <b>{{ formatTime(player.position()) }}</b> / {{ formatTime(duration()) }}
       </p>
+      <label class="transport__position">Position de lecture
+        <input type="range" min="0" [max]="duration()" step="0.1" [value]="player.position()"
+          [disabled]="!duration()" (input)="goTo(value($event))" />
+      </label>
       <label class="transport__zoom">
         Zoom
         <input type="range" min="10" max="160" step="5" [value]="pxPerSecond()" (input)="setZoom(value($event))" />
@@ -86,10 +90,10 @@
                 [attr.aria-pressed]="view.clip.muted" [attr.aria-label]="(view.clip.muted ? 'Réactiver ' : 'Couper le son de ') + view.clip.name">M</button>
             </div>
             <div class="lane" [class.is-selected]="view.clip.clipId === selectedId()" [style.--lane-color]="view.color">
-              <div class="clip" tabindex="0" role="button"
+              <div class="clip" tabindex="0" role="group"
                 [class.is-muted]="view.clip.muted" [class.is-loading]="!view.loaded"
                 [style.left.px]="view.left" [style.width.px]="view.width"
-                [attr.aria-label]="view.clip.name + ', position ' + formatTime(view.clip.offsetMs / 1000) + '. Flèches pour déplacer.'"
+                [attr.aria-label]="view.clip.name + ', position ' + formatTime(view.clip.offsetMs / 1000) + '. Flèches pour déplacer de 0,1 seconde, Maj et flèches pour déplacer d’une seconde.'"
                 (pointerdown)="startDrag($event, view, 'move')" (pointermove)="onDrag($event)"
                 (pointerup)="endDrag()" (pointercancel)="endDrag()"
                 (keydown)="onClipKeydown($event, view.clip)" (focus)="select(view.clip)">

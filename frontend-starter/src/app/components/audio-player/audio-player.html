@@ -84,7 +84,7 @@
 @if (waveformOpen()) {
   <div class="waveform-backdrop" (click)="closeWaveform()">
     <section class="waveform-dialog" role="dialog" aria-modal="true" aria-labelledby="waveform-title"
-      (click)="$event.stopPropagation()">
+      tabindex="-1" appDialogFocus (dialogClose)="closeWaveform()" (click)="$event.stopPropagation()">
       <button type="button" class="waveform-close" aria-label="Fermer" (click)="closeWaveform()">×</button>
       <p class="eyebrow">VISUALISATION AUDIO</p>
       <h2 id="waveform-title">{{ playback.currentTrack()?.title }}</h2>

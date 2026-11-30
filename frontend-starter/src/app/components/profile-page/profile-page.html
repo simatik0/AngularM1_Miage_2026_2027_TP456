@@ -2,8 +2,9 @@
   @if (viewedUser(); as user) {
     <header class="profile-header">
       <div class="profile-avatar-wrap">
-        <button class="profile-avatar-button" type="button"
+        <button #avatarMenuButton class="profile-avatar-button" type="button"
           [attr.aria-label]="isOwnProfile() ? 'Options de la photo de profil' : 'Afficher la photo de profil'"
+          [attr.aria-expanded]="isOwnProfile() ? avatarMenuOpen() : null"
           (click)="openAvatarMenu()">
           @if (isOwnProfile() && auth.avatarUrl(); as avatar) {
             <img [src]="avatar" alt="Photo de profil" />
@@ -14,11 +15,12 @@
           }
         </button>
         @if (isOwnProfile() && avatarMenuOpen()) {
-          <div class="avatar-menu" role="menu">
-            <button type="button" role="menuitem" (click)="openAvatarPreview()">Voir la photo en grand</button>
-            <button type="button" role="menuitem" (click)="triggerAvatarChange()">Changer la photo</button>
+          <div class="avatar-menu" role="group" aria-label="Options de la photo"
+            (keydown.escape)="avatarMenuOpen.set(false); avatarMenuButton.focus(); $event.stopPropagation()">
+            <button type="button" (click)="openAvatarPreview()">Voir la photo en grand</button>
+            <button type="button" (click)="triggerAvatarChange()">Changer la photo</button>
             @if (user.hasProfileImage) {
-              <button class="avatar-menu-danger" type="button" role="menuitem"
+              <button class="avatar-menu-danger" type="button"
                 [disabled]="imageSaving()" (click)="removeImage()">Retirer la photo</button>
             }
           </div>
@@ -40,11 +42,12 @@
                 </svg>
               </a>
               <div class="profile-more-actions">
-                <button class="profile-more-button" type="button" (click)="toggleMoreMenu()"
+                <button #moreMenuButton class="profile-more-button" type="button" (click)="toggleMoreMenu()"
                   [attr.aria-expanded]="moreMenuOpen()" aria-label="Plus d’options">···</button>
                 @if (moreMenuOpen()) {
-                  <div class="profile-more-menu" role="menu">
-                    <button type="button" role="menuitem" [disabled]="blocking()"
+                  <div class="profile-more-menu" role="group" aria-label="Options du profil"
+                    (keydown.escape)="moreMenuOpen.set(false); moreMenuButton.focus(); $event.stopPropagation()">
+                    <button type="button" [disabled]="blocking()"
                       (click)="blockProfile(user)">Bloquer {{ user.name }}</button>
                   </div>
                 }
@@ -79,19 +82,22 @@
     </header>
 
     @if (isOwnProfile() || user.profileVisibility === 'public' || user.followStatus === 'accepted') {
-      <div class="profile-tabs" role="tablist" aria-label="Contenus du profil"
+      <div class="profile-tabs" role="tablist" aria-label="Contenus du profil" appKeyboardTabs
         [class.is-studio]="activeProfileTab() === 'studio'"
         [class.is-favorites]="activeProfileTab() === 'favorites'">
         <button id="profile-tab-tracks" type="button" role="tab" aria-controls="profile-panel-tracks"
           [attr.aria-selected]="activeProfileTab() === 'tracks'"
+          [attr.tabindex]="activeProfileTab() === 'tracks' ? 0 : -1"
           [class.is-active]="activeProfileTab() === 'tracks'"
           (click)="activeProfileTab.set('tracks')">♫ Morceaux</button>
         <button id="profile-tab-studio" type="button" role="tab" aria-controls="profile-panel-studio"
           [attr.aria-selected]="activeProfileTab() === 'studio'"
+          [attr.tabindex]="activeProfileTab() === 'studio' ? 0 : -1"
           [class.is-active]="activeProfileTab() === 'studio'"
           (click)="activeProfileTab.set('studio')">♫ Studio</button>
         <button id="profile-tab-favorites" type="button" role="tab" aria-controls="profile-panel-favorites"
           [attr.aria-selected]="activeProfileTab() === 'favorites'"
+          [attr.tabindex]="activeProfileTab() === 'favorites' ? 0 : -1"
           [class.is-active]="activeProfileTab() === 'favorites'"
           (click)="activeProfileTab.set('favorites')">♥ Favoris</button>
       </div>
@@ -143,14 +149,29 @@
           }
           @if (publicPlaylists().length) {
             <section class="public-playlists" aria-labelledby="public-playlists-title">
-              <h2 id="public-playlists-title">Collections publiques</h2>
+              <h2 id="public-playlists-title">{{ isOwnProfile() ? 'Mes playlists' : 'Playlists publiques' }}</h2>
               <div class="public-playlist-grid">
                 @for (playlist of publicPlaylists(); track playlist.id) {
                   <article class="public-playlist-card">
-                    <span aria-hidden="true">♫</span>
+                    <app-track-cover class="public-playlist-card__cover" kind="playlist" [trackId]="playlist.id"
+                      [hasCover]="playlist.hasCover" [title]="playlist.name" />
                     <div>
                       <h3>{{ playlist.name }}</h3>
-                      <p>{{ playlist.trackIds.length }} morceaux accessibles</p>
+                      <p>{{ playlist.trackIds.length }} morceau{{ playlist.trackIds.length === 1 ? '' : 'x' }} accessible{{ playlist.trackIds.length === 1 ? '' : 's' }}</p>
+                      <p class="public-playlist-card__icons">
+                        @if (playlist.type === 'collaborative') {
+                          <span class="playlist-icon" title="Playlist collaborative" role="img"
+                            [attr.aria-label]="'Playlist collaborative, ' + playlist.memberCount + ' participant' + (playlist.memberCount > 1 ? 's' : '')">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19M10 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM20 19v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 5.2a3 3 0 0 1 0 5.6" /></svg>
+                            {{ playlist.memberCount }}
+                          </span>
+                        }
+                        @if (playlist.visibility === 'private') {
+                          <span class="playlist-icon" title="Playlist privée" role="img" aria-label="Playlist privée">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z" /></svg>
+                          </span>
+                        }
+                      </p>
                     </div>
                   </article>
                 }
@@ -243,14 +264,15 @@
 
 @if (socialModalOpen(); as modalType) {
   <div class="profile-modal-backdrop" role="presentation" (click)="closeSocialModal()">
-    <section class="social-list-modal" role="dialog" aria-modal="true"
+    <section class="social-list-modal" role="dialog" aria-modal="true" tabindex="-1"
       [attr.aria-label]="modalType === 'followers' ? 'Abonnés' : 'Abonnements'"
+      appDialogFocus (dialogClose)="closeSocialModal()"
       (click)="$event.stopPropagation()">
       <button class="profile-modal-close" type="button" aria-label="Fermer" (click)="closeSocialModal()">×</button>
       <p class="eyebrow">{{ viewedUser()?.name }}</p>
       <h2>{{ modalType === 'followers' ? 'Abonnés' : 'Abonnements' }}<span class="heading-period">.</span></h2>
       @if (socialModalLoading()) {
-        <p class="social-list-empty">Chargement…</p>
+        <p class="page-loading" role="status">Chargement…</p>
       } @else {
         <div class="social-list-scroll">
           @for (user of socialModalUsers(); track user.id) {
@@ -290,8 +312,8 @@
 
 @if (unfollowConfirmation(); as user) {
   <div class="profile-modal-backdrop unfollow-backdrop" role="presentation" (click)="cancelUnfollowConfirmation()">
-    <section class="unfollow-confirmation" role="alertdialog" aria-modal="true"
-      aria-labelledby="unfollow-title" (click)="$event.stopPropagation()">
+    <section class="unfollow-confirmation" role="alertdialog" aria-modal="true" tabindex="-1"
+      aria-labelledby="unfollow-title" appDialogFocus (dialogClose)="cancelUnfollowConfirmation()" (click)="$event.stopPropagation()">
       <h2 id="unfollow-title">Se désabonner</h2>
       <p>Êtes-vous sûr de vouloir vous désabonner de <strong>{{ user.name }}</strong> ?</p>
       <div class="unfollow-confirmation__actions">
@@ -304,7 +326,8 @@
 
 @if (avatarPreviewOpen()) {
   <div class="profile-modal-backdrop" role="presentation" (click)="closeAvatarPreview()">
-    <section class="avatar-preview-modal" role="dialog" aria-modal="true" aria-label="Photo de profil"
+    <section class="avatar-preview-modal" role="dialog" aria-modal="true" aria-label="Photo de profil" tabindex="-1"
+      appDialogFocus (dialogClose)="closeAvatarPreview()"
       (click)="$event.stopPropagation()">
       <button class="profile-modal-close" type="button" aria-label="Fermer" (click)="closeAvatarPreview()">×</button>
       @if (isOwnProfile() && auth.avatarUrl(); as avatar) {
@@ -322,7 +345,8 @@
 
 @if (isOwnProfile() && settingsOpen()) {
   <div class="profile-modal-backdrop" role="presentation" (click)="closeSettings()">
-    <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title"
+    <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1"
+      appDialogFocus (dialogClose)="closeSettings()"
       (click)="$event.stopPropagation()">
       <button class="profile-modal-close" type="button" aria-label="Fermer" (click)="closeSettings()">×</button>
       <p class="eyebrow">COMPTE</p>
